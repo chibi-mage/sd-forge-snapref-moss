@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Up to four Character and Style references per Forge request. No global model patches."""
 from functools import partial
 import logging

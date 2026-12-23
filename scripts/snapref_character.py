@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Forge txt2img and img2img panels and request lifecycle for SnapRef MOSS."""
 import hashlib
 from pathlib import Path

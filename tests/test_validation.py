@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline checks with Forge's Python. No adapter download or GPU required."""
 import base64
 import io

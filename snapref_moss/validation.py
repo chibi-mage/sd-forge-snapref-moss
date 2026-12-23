@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Validate local adapter files and reference uploads before VAE work."""
 import base64
 import binascii

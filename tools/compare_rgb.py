@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Compare two opaque RGB renders without comparing embedded metadata."""
 import argparse
 import hashlib

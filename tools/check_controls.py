@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Verify saved Forge response images against on/off controls, using decoded RGB."""
 import argparse
 import hashlib
