@@ -1,4 +1,4 @@
-"""Forge txt2img panel and request lifecycle for SnapRef Character."""
+"""Forge txt2img panel and request lifecycle for SnapRef MOSS."""
 import base64
 import hashlib
 import io
@@ -22,31 +22,39 @@ def picture(value):
             raise ValueError("Reference file is too large. Use a smaller PNG or JPEG.")
         value = Image.open(io.BytesIO(base64.b64decode(data, validate=True)))
     if not isinstance(value, Image.Image):
-        raise ValueError("Upload a character portrait or disable SnapRef.")
+        raise ValueError("Upload a reference image or disable SnapRef.")
     if min(value.size) < 16 or max(value.size) > 8192 or value.width * value.height > 24000000:
-        raise ValueError("Choose a portrait between 16 and 8192 pixels per side, up to 24 MP.")
+        raise ValueError("Choose an image between 16 and 8192 pixels per side, up to 24 MP.")
     rgb, _ = imaging.to_rgb(ImageOps.exif_transpose(value))
     return rgb
 
 
-def panel_status(enabled, image, strength, *extras):
+def guidance(mode):
+    if mode == "Style":
+        return "Guide linework, shading and color. Describe the subject in your prompt. Details from the reference can carry over."
+    return "Guide identity and clothing. Use one person across all views and describe the new pose in your prompt."
+
+
+def panel_status(enabled, image, strength, mode="Character", *extras):
+    if not enabled:
+        return "Off · References ignored"
+    if not strength:
+        return "Off · Strength is zero"
     if not WEIGHTS.is_file():
         return "Adapter missing · Add snapref_moss_v4_fp8.safetensors to models/snapref_moss."
-    if not enabled or not strength:
-        return "Off · Normal generation"
     if image is None:
-        return "Add a reference before generating."
+        return f"{mode} · Add a primary reference before generating."
     w, h = imaging.ref_size(*image.size)
     count = 1 + sum(x is not None for x in extras)
-    label = "view" if count == 1 else "views"
-    return f"Ready · {count} {label} · portrait {w} × {h} · background kept"
+    label = "reference" if count == 1 else "references"
+    return f"Ready · {mode} · {count} {label} · primary {w} × {h} · background kept"
 
 
 def fail(message):
     # Forge logs exceptions from script hooks and continues sampling. Fail
     # inside the sampler instead, so an enabled job cannot silently bypass.
     def raise_error(fn, args):
-        raise RuntimeError("SnapRef Character: " + message)
+        raise RuntimeError("SnapRef MOSS: " + message)
     return raise_error
 
 
@@ -71,13 +79,16 @@ class Script(scripts.Script):
         return False if is_img2img else scripts.AlwaysVisible
 
     def ui(self, is_img2img):
-        with gr.Accordion("SnapRef Character", open=False, elem_id="snapref-character"):
+        with gr.Accordion("SnapRef MOSS", open=False, elem_id="snapref-character"):
             with gr.Row():
-                enabled = gr.Checkbox(label="Use character reference", value=False, elem_id="sr-enable")
+                enabled = gr.Checkbox(label="Enable", value=False, elem_id="sr-enable")
                 gr.HTML('<span class="sr-tag">MOSS BASE &nbsp; / &nbsp; v4</span>')
+            mode = gr.Radio(["Character", "Style"], value="Character", label="Mode", elem_id="sr-mode")
+            hint = gr.Markdown(guidance("Character"), elem_id="sr-guidance")
+            mode.change(guidance, mode, hint, queue=False)
             with gr.Row():
                 with gr.Column(min_width=190, scale=5):
-                    image = gr.Image(label="Character portrait", type="pil", image_mode="RGBA",
+                    image = gr.Image(label="Primary reference", type="pil", image_mode="RGBA",
                                      format="png", sources=["upload", "clipboard"], height=230,
                                      elem_id="sr-image")
                 with gr.Column(min_width=205, scale=6):
@@ -88,27 +99,27 @@ class Script(scripts.Script):
                     with gr.Row():
                         soft = gr.Button("More freedom", size="sm", min_width=94)
                         reset = gr.Button("Reset sliders", size="sm", min_width=94)
-            with gr.Accordion("Additional views · same character", open=False, elem_id="sr-views"):
-                gr.Markdown("Add up to three angles of the same person. Use a consistent outfit and one person per image.")
+            with gr.Accordion("Additional references", open=False, elem_id="sr-views"):
+                gr.Markdown("All loaded images use the selected mode, even when collapsed. Switching modes keeps the images.")
                 with gr.Row():
                     extras = [
-                        gr.Image(label=f"View {i}", type="pil", image_mode="RGBA", format="png",
+                        gr.Image(label=f"Reference {i}", type="pil", image_mode="RGBA", format="png",
                                  sources=["upload", "clipboard"], height=175, min_width=150,
                                  elem_id=f"sr-view-{i}")
                         for i in range(2, 5)
                     ]
-                clear = gr.Button("Clear extra views", size="sm")
+                clear = gr.Button("Clear extra references", size="sm")
                 clear.click(lambda: (None, None, None), outputs=extras, queue=False)
             status = gr.Markdown(panel_status(False, None, 1), elem_id="sr-status")
-            gr.HTML('<div class="sr-help">Start with a clear portrait. Describe the new pose, expression and visible outfit in your prompt. Transparency is filled with white.</div>')
+            gr.HTML('<div class="sr-help">Transparent areas become white. Turning Enable off keeps your images loaded.</div>')
             soft.click(lambda: (.5, 1.), outputs=[strength, fidelity], queue=False)
             reset.click(lambda: (1., 1.), outputs=[strength, fidelity], queue=False)
-            for component in (enabled, image, strength, *extras):
-                component.change(panel_status, [enabled, image, strength, *extras], status, queue=False)
-        return [enabled, image, strength, fidelity, *extras]
+            for component in (enabled, image, strength, mode, *extras):
+                component.change(panel_status, [enabled, image, strength, mode, *extras], status, queue=False)
+        return [enabled, image, strength, fidelity, *extras, mode]
 
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=1., fidelity=1.,
-                                      view2=None, view3=None, view4=None, **kwargs):
+                                      view2=None, view3=None, view4=None, mode="Character", **kwargs):
         if not enabled or strength == 0:
             return
         objects = p.sd_model.forge_objects
@@ -116,6 +127,8 @@ class Script(scripts.Script):
         objects.unet = unet
         previous = unet.model_options.get("model_function_wrapper")
         try:
+            if mode not in ("Character", "Style"):
+                raise ValueError("Choose Character or Style.")
             from snapref_moss import engine
             dm = unet.model.diffusion_model
             if not isinstance(dm, engine.moss.MOSSImage):
@@ -125,7 +138,7 @@ class Script(scripts.Script):
             if not (0 < strength <= 2 and 0 <= fidelity <= 1):
                 raise ValueError("Strength must be 0–2 and fidelity 0–1.")
             if not WEIGHTS.is_file():
-                raise ValueError(panel_status(False, None, 1))
+                raise ValueError(panel_status(True, None, 1))
             latents, digests, grids = [], [], []
             for i, value in enumerate((image, view2, view3, view4)):
                 if i and value is None:
@@ -140,11 +153,11 @@ class Script(scripts.Script):
                 # Reserve space for each additional KV bank and positional cache.
                 extra = sum(z.shape[-2] * z.shape[-1] for z in latents[1:])
                 unet.add_extra_preserved_memory_during_sampling(extra * 640 * 1024)
-            state = engine.Session(latents, WEIGHTS, strength, fidelity)
+            state = engine.Session(latents, WEIGHTS, strength, fidelity, mode)
             p.snapref_session = state
             unet.set_model_unet_function_wrapper(bind(dm, state, previous))
             p.extra_generation_params.update({
-                "SnapRef": "Character v4 FP8", "SnapRef strength": strength,
+                "SnapRef": f"{mode} v4 FP8", "SnapRef strength": strength,
                 "SnapRef fidelity": fidelity, "SnapRef reference": "+".join(digests),
                 "SnapRef grid": "+".join(grids), "SnapRef views": len(latents),
                 "SnapRef background": "keep",

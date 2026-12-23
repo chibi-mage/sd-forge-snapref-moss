@@ -1,4 +1,4 @@
-"""Up to four views of one character per Forge request. No global model patches."""
+"""Up to four Character or Style references per Forge request. No global model patches."""
 from functools import partial
 import logging
 
@@ -59,12 +59,21 @@ def prepare(vae, picture):
     return latent.cpu()
 
 
-def encode(dm, latents, weights, device, dtype, strength, fidelity):
+def encode(dm, latents, weights, device, dtype, strength, fidelity, mode):
     # Equivalent to Forge's preprocess_refs with the adapter's read deltas
     # and time-embedding role. Keep all changes local to the reference pass.
-    ad = adapter.load(str(weights)).character
+    # v4 exports the Style factors at the root and the Character subset separately.
+    root = adapter.load(str(weights))
+    if mode == "Style":
+        if root.meta.get("arm") != "v4_style" or not (root.meta.get("branch") or {}).get("base_sha256"):
+            raise ValueError("Style requires the full SnapRef v4 style adapter.")
+        ad = root
+    elif mode == "Character":
+        ad = root.character
+    else:
+        raise ValueError("Choose Character or Style.")
     if ad is None or len(dm.layers) != ad.layers or dm.layers[0].num_heads != ad.heads:
-        raise ValueError("Expected a SnapRef v4 Character adapter and matching MOSS Base.")
+        raise ValueError("Expected a SnapRef v4 adapter and matching MOSS Base.")
     try:
         bank, draw, role = ad.on(device, dtype)
     finally:
@@ -110,9 +119,9 @@ def read_block(layer, run, args, extra):
 
 
 class Session:
-    def __init__(self, latents, weights, strength, fidelity):
+    def __init__(self, latents, weights, strength, fidelity, mode):
         self.latents = latents
-        self.params = (weights, strength, fidelity)
+        self.params = (weights, strength, fidelity, mode)
         self.run = None
         self.reads = 0
 
@@ -135,9 +144,9 @@ class Session:
             raise RuntimeError("Another script is replacing MOSS blocks. Disable it before using SnapRef.")
         run = self.run
         if run is None:
-            path, strength, fidelity = self.params
+            path, strength, fidelity, mode = self.params
             self.run = run = encode(dm, self.latents, path, args["input"].device,
-                                    fn.__self__.computation_dtype, strength, fidelity)
+                                    fn.__self__.computation_dtype, strength, fidelity, mode)
         run.hw = args["input"].shape[-2] * args["input"].shape[-1]
         run.cache.rotate_to(c["c_crossattn"].shape[1])
         for i, block in enumerate(dm.layers):

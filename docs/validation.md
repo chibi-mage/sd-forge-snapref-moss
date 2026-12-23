@@ -58,3 +58,13 @@ Tested the same environment with two seeds, six held-out shots and eight matched
 These are observations on different prompts and a small sample. The cache alone used about 2, 3 and 4 GiB respectively in ComfyUI. Both engines recovered missing hair and costume details with two views. Both missed strict profile. One closed-eye expression worked only in Forge with three views. Pixel equality between engines is not a release criterion.
 
 Browser checks covered adding each view, counts from one through four, clearing just the extra views and resetting sliders. A four-argument legacy request reproduced its archived single image exactly. Moving the second image to slot four with two empty slots also preserved every RGB value. Repeat these checks after changes to the reference encoder or argument order.
+
+## Style and universal Enable
+
+Forge Neo 2900d594, same baseline stack and sampler. Compare Advanced Style with background kept, strength and fidelity both 1. The full v4 adapter supplies Style. The Character subset remains the default. The UI title is SnapRef MOSS and the API title stays SnapRef Character.
+
+Four fresh ComfyUI pairs tested a cross-subject reference without LoRAs. Three archived style requests and one off control used three model-only LoRAs. Seven active pairs had a median per-image RGB mean absolute difference of 10.41/255. Fine costume details differed. Both engines could weaken a requested closed-eye expression. All Style renders here used one image. Multiple inputs were tested in the UI only for Style.
+
+The cold Forge render took 105.5 seconds with low VRAM warnings. Subsequent active requests took 14.2–19.1 seconds. These are local observations with no guarantee for other hardware or concurrent workloads.
+
+Confirmed exact decoded RGB matches for disabled Style with an image loaded, zero strength against a plain baseline, and the four-argument legacy Character request against its archived render. Browser checks covered changing mode, switching Enable off and on, keeping the primary image and clearing extra references. Combined guidance remains out of scope.

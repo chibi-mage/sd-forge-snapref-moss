@@ -1,6 +1,6 @@
-# SnapRef Character for Forge Neo
+# SnapRef MOSS for Forge Neo
 
-Add one to four views of the same character to MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled.
+Guide identity or rendering style with one to four reference images in MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled.
 
 ## Install
 
@@ -10,9 +10,14 @@ Add one to four views of the same character to MOSS Image Base txt2img. Tested o
 
 ## Use
 
-Open **txt2img → SnapRef Character**, check **Use character reference**, and drop or paste one clear portrait. Keep the character large in the crop. The background stays visible to the adapter and transparency becomes white. The status line shows the total view count and fitted portrait dimensions.
+Open **txt2img → SnapRef MOSS**, check **Enable**, then choose one mode. Drop or paste your primary reference. The status line shows the mode, count and fitted dimensions.
 
-Open **Additional views · same character** to add up to three more images. Try a complementary angle first. Use the same costume and avoid duplicates. Each view is encoded independently at its own fitted size, with equal weight per key. Each extra full-size view adds about 1 GiB of KV data plus working memory. **Clear extra views** preserves the first portrait. Collapsing the section leaves its images active.
+- **Character** guides identity and costume. Start with a clear portrait, then add complementary views of the same person.
+- **Style** guides linework, shading and color. Describe the target subject and composition explicitly. Details from the source may carry over. Use examples with a consistent rendering style.
+
+**Enable** controls both modes. Turning it off bypasses SnapRef and keeps your images loaded. Switching modes applies the selected mode to every image. The background stays visible and transparency becomes white.
+
+Open **Additional references** to add up to three more images. Each view is encoded independently at its own fitted size, with equal weight per key. Each extra full-size view adds about 1 GiB of KV data plus working memory. **Clear extra references** preserves the first portrait. Collapsing the section leaves its images active.
 
 - Start with both sliders at 1. Describe the visible outfit, hair, expression and camera angle.
 - **More freedom** sets strength to 0.5 and fidelity to 1. Try this if the portrait dominates the pose. It can also weaken costume and hair details.
@@ -27,7 +32,13 @@ Add the following to an ordinary Forge txt2img request. Replace the placeholder 
       "SnapRef Character": {"args": [true, "<base64 PNG>", 1.0, 1.0]}
     }
 
-Append up to three more base64 images after fidelity. For example, [true, "portrait", 1, 1, "three-quarter", "back", null] uses three images once the placeholders are replaced. The first portrait is required when active. Empty extra slots are skipped. In ComfyUI Advanced use Character with separate characters off and equal weights. Use one output per job for comparisons. Avoid other block replacements and native reference conditioning. Style, separate characters, per-view weights, masking and img2img are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
+The API key remains **SnapRef Character** for compatibility. The optional eighth argument selects **Character** (default) or **Style**. With a single Style reference, send
+
+    "alwayson_scripts": {
+      "SnapRef Character": {"args": [true, "<base64 PNG>", 1.0, 1.0, null, null, null, "Style"]}
+    }
+
+Append up to three more base64 images after fidelity. For example, [true, "portrait", 1, 1, "three-quarter", "back", null] uses three images once the placeholders are replaced. The primary image is required when active. Empty extra slots are skipped. For ComfyUI comparisons, use the matching mode in Advanced with separate characters off, background kept and equal weights. Use one output per job for comparisons. Avoid other block replacements and native reference conditioning. Combined Character + Style, separate characters, per-view weights, masking and img2img are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
 
 ## Attribution
 
