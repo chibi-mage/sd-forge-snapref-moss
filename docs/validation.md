@@ -1,0 +1,34 @@
+# Implementation and validation plan
+
+## Reference environment
+
+- Forge Neo revision inspected locally — `2900d594`. Recheck the target checkout before implementing hooks.
+- ComfyUI 0.44.0, SnapRef node 4.1.0, [upstream revision](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/tree/05ca53f158e86d431da232d251ebda0e8f11b16b).
+- Adapter — `snapref_moss_v4_fp8.safetensors`, SHA-256 `b8ab715273184e04524ac20be11fde44883d8a54acb3a330a5953fae3584eae9`.
+- MOSS Base INT8 ConvRot, Qwen3.5 9B INT8 ConvRot, Flux2 VAE. Record exact hashes and dependency versions per run.
+
+## 1. Measure the baseline
+
+Use one locally owned portrait and a fixed prompt. Keep private inputs and all generated data under an ignored directory such as `.local/`. Use 768 × 1024, batch one, 28 steps, Euler simple, CFG 4, SLG single block 22 throughout and no LoRAs.
+
+First compare Forge and ComfyUI without the adapter. Match noise, sigmas, shift, text conditioning, VAE and precision. Check the penultimate sigma setting. The reference graph draws CPU float32 noise of shape `(1, 128, 64, 48)`. Capture the noise and first denoiser output if the images diverge. A shared seed alone cannot establish parity.
+
+## 2. Prototype Character mode
+
+Inspect `backend/nn/moss_image.py` for `preprocess_refs`, per-block `ref_kv` and the single-block replacement hooks. Verify the upstream encoder and reader contracts, including CFG rows and SLG. Native reference support does not establish compatibility with the adapter.
+
+Use a request-scoped model clone. Avoid global patches and persistent caches in the first prototype. Verify reference resizing, alpha handling, latent dimensions and attention key counts. Compare the first conditioned prediction before comparing final images.
+
+## 3. UI and API
+
+Provide matching controls for one image, explicit background handling, strength and fidelity. Start at 1.0 for both. Zero strength bypasses the adapter. Reject incompatible models or missing inputs with an actionable error. Do not silently drop conditioning. Record configuration and input digest without storing reference bytes or private paths in output metadata.
+
+## 4. Acceptance
+
+- Run four matched outputs per case, crossing Forge and ComfyUI with the adapter off and on. Review the four before starting the next case.
+- Test generic and descriptive prompts, two seeds, a smile, a strict profile, closed-eye laughter and an over-the-shoulder view. Compare strength 0.5 on profiles.
+- Score identity and shot compliance separately. Track asymmetry, clothing details, gaze and angle. Keep failed cases as evidence.
+- Log cold and warm timings, peak VRAM, image differences and baseline drift. Use blind visual review for near matches. Report limitations before claiming parity.
+- Test off → on → off, changed references, cancellation, exceptions and switching to a different checkpoint family. Verify cleanup and unchanged disabled behavior via UI and API.
+
+Proceed to additional modes only after the Character comparison is reviewed. Preserve upstream notices and review redistribution terms before incorporating any upstream source.
