@@ -117,3 +117,36 @@ Eight matched pairs (16 renders) across seeds 197162 and 8701426 used MOSS Base,
 - Median per-pair RGB MAE was 17.49/255 (range 9.31–39.89). The reversed quartet scored 9.42 despite the shared ear error. Check each person against their portrait independently of engine agreement.
 
 This small sample tests group portraits. It does not establish a bleed rate or a reliable relationship between cast size and error frequency.
+
+## Compatibility and stability
+
+Forge Neo 2.31, RTX 4080 (16,376 MiB), MOSS Image Base INT8, Qwen3.5 9B INT8, Flux2 VAE and SnapRef v4 FP8. Single-image txt2img requests used 28 Euler Simple steps, CFG 4, shift 5, SLG layer 22 and CPU noise. Tests ran in one isolated Forge process.
+
+### Reference count
+
+One character at 768 × 1024, seed 197162, strength and fidelity 1. Each step added one view to the same reference set. The order was 1 → 2 → 3 → 4 → 3 → 2 → 1, then a four-view replay after the LoRA tests.
+
+| Views | First peak (MiB) | Replay peak (MiB) | Exact RGB replay |
+| --- | ---: | ---: | --- |
+| 1 | 14,560 | 10,884 | Yes |
+| 2 | 13,711 | 12,051 | Yes |
+| 3 | 14,786 | 13,264 | Yes |
+| 4 | 16,014 | 13,979 | Yes |
+
+NVML sampled total device use roughly every 100 ms. Short spikes may be missed. Other desktop activity, loading and offloading affect the readings. Even the cold plain MOSS request reached 15,632 MiB. The first four-view peak left only 362 MiB free. Use batch size one and close other GPU workloads if memory is tight. These numbers cannot establish a minimum VRAM requirement or a fixed cost per view.
+
+### LoRA interaction
+
+At 768 × 1024 and seed 471011, the same prompt ran with SnapRef off and Character on for each of four conditions. These were no LoRAs, a character bundle (0.90), two artist LoRAs (0.36 and 0.05) and all three together. Style also ran with no LoRAs and the full stack. Both modes used one identical reference at strength and fidelity 1.
+
+All ten requests completed with the expected LoRA hashes where applicable. Switching Character on changed the output in every pair, and changing the LoRA mix changed the result with Character active. Style also changed both controls. Hair and costume tracked the portrait even without the character bundle. Small prop details varied. Replaying plain MOSS after removing all conditioning reproduced the original RGB pixels. This covers the tested MOSS LoRAs at one seed.
+
+### Switching checkpoints
+
+MOSS Base → WAI Illustrious SDXL v17 → MOSS Base completed without restarting Forge. A deliberate attempt to run SnapRef on WAI returned HTTP 500 with “Select MOSS Image Base before enabling SnapRef.” With Enable cleared and the portrait still present, WAI reproduced its plain control exactly. After restoring the MOSS checkpoint, Qwen encoder and Flux2 VAE, both plain MOSS and one-view Character reproduced their pre-switch RGB pixels. This was one round trip through the Forge API.
+
+### Group portraits after switching back
+
+All four Multiple Characters replays matched their archived Forge images pixel for pixel. Device peaks were 15,168 MiB for two portraits at 1152 × 832, then 14,957 MiB for three portraits, 14,536 MiB for three plus shared Style 0.85, and 14,507 MiB for four portraits at 1344 × 768. Prompts, seeds and memory residency varied across cases. These runs check reproducibility and do not isolate the cost of adding another character.
+
+Across the session, 28 valid renders finished with no out-of-memory errors. The wrong-model probe was the only intentional rejection. A short single-GPU run cannot rule out long-session memory growth.

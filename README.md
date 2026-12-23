@@ -10,6 +10,8 @@ Guide identity, rendering style or both with one to four reference images in MOS
 
 ## Use
 
+Clear **Enable** before switching away from MOSS Image Base. You can leave portraits loaded. For four references, start with batch size one. See [LoRA, checkpoint and VRAM tests](docs/validation.md#compatibility-and-stability) for measured peaks and limits.
+
 Open **txt2img → SnapRef MOSS**, check **Enable**, then choose one mode. Drop or paste your primary reference. The status line shows the mode, count and fitted dimensions.
 
 - **Character** guides identity and costume. Start with a clear portrait, then add complementary views of the same person.
