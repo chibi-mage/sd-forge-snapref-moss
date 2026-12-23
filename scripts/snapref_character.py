@@ -1,4 +1,4 @@
-"""Forge txt2img panel and request lifecycle for SnapRef MOSS."""
+"""Forge txt2img and img2img panels and request lifecycle for SnapRef MOSS."""
 import base64
 import hashlib
 import io
@@ -7,7 +7,7 @@ import weakref
 
 import gradio as gr
 from PIL import Image, ImageOps
-from modules import scripts
+from modules import scripts, shared
 from modules.paths_internal import models_path
 
 from snapref_moss.vendor import imaging
@@ -121,9 +121,37 @@ class Script(scripts.Script):
         return "SnapRef Character"
 
     def show(self, is_img2img):
-        return False if is_img2img else scripts.AlwaysVisible
+        return scripts.AlwaysVisible
+
+    def restyle_ui(self):
+        with gr.Accordion("SnapRef MOSS · Style transfer", open=False, elem_id="snapref-restyle"):
+            with gr.Row():
+                enabled = gr.Checkbox(label="Enable", value=False, elem_id="sri-enable")
+                gr.HTML('<span class="sr-tag">MOSS BASE &nbsp; / &nbsp; WHOLE IMAGE</span>')
+            gr.Markdown("Put the **original** in img2img above and a **style example** below. "
+                        "Set **[Moss-Image] Reference Method** to **Disable**.")
+            with gr.Row():
+                image = gr.Image(label="Style reference", type="pil", image_mode="RGBA", format="png",
+                                 sources=["upload", "clipboard"], height=240, min_width=200, elem_id="sri-image")
+                with gr.Column(min_width=200):
+                    strength = gr.Slider(0, 2, value=1, step=.05, label="Style strength", elem_id="sri-strength")
+                    fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity", elem_id="sri-fidelity")
+                    reset = gr.Button("Reset style sliders", size="sm")
+                    gr.Markdown("**Denoising strength** in img2img controls how much gets redrawn. "
+                                "Try 0.45 for subtle changes or 0.65 for a stronger restyle. "
+                                "At 1 the composition can change completely.")
+            status = gr.Markdown(panel_status(False, None, 1), elem_id="sri-status")
+            reset.click(lambda: (1., 1.), outputs=[strength, fidelity], queue=False)
+            inputs = [enabled, image, strength]
+            for component in inputs:
+                component.change(lambda on, ref, gain: panel_status(on, ref, gain, "Style"),
+                                 inputs, status, queue=False)
+        return [enabled, image, strength, fidelity]
 
     def ui(self, is_img2img):
+        if is_img2img:
+            return self.restyle_ui()
+
         with gr.Accordion("SnapRef MOSS", open=False, elem_id="snapref-character"):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sr-enable")
@@ -179,6 +207,8 @@ class Script(scripts.Script):
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=None, fidelity=1.,
                                       view2=None, view3=None, view4=None, mode="Character", style_image=None,
                                       style_strength=BLEND[2], char_extra=None, style_extra=None, **kwargs):
+        if self.is_img2img:
+            mode = "Style"
         if mode == "Mix":
             mode = MIX
         if strength is None:
@@ -190,6 +220,11 @@ class Script(scripts.Script):
         objects.unet = unet
         previous = unet.model_options.get("model_function_wrapper")
         try:
+            if self.is_img2img:
+                if getattr(p, "image_mask", None) is not None or getattr(p, "mask", None) is not None:
+                    raise ValueError("SnapRef Style requires whole-image img2img. Remove the mask or disable SnapRef.")
+                if shared.opts.moss_do_reference != "Disable":
+                    raise ValueError("Set [Moss-Image] Reference Method to Disable for SnapRef img2img.")
             groups = sources(mode, image, strength, (view2, view3, view4), style_image,
                              style_strength, char_extra, style_extra)
             from snapref_moss import engine

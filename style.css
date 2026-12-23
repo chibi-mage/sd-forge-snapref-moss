@@ -1,33 +1,33 @@
-#snapref-character .sr-tag {
+:is(#snapref-character,#snapref-restyle) .sr-tag {
   display:block; text-align:right; color:var(--body-text-color-subdued);
   font:600 11px/24px ui-monospace,monospace; letter-spacing:.08em;
 }
-#snapref-character #sr-image {border-radius:10px; overflow:hidden}
-#snapref-character #sr-status {
+:is(#snapref-character,#snapref-restyle) #sr-image {border-radius:10px; overflow:hidden}
+:is(#snapref-character,#snapref-restyle) :is(#sr-status,#sri-status) {
   padding:8px 12px; border-radius:6px; border-inline-start:3px solid #269d97;
   background:rgba(40,162,153,.10);
 }
-#snapref-character #sr-status p {margin:0;font-size:13px}
-#snapref-character .sr-help {color:var(--body-text-color-subdued);font-size:12px;line-height:1.5}
-#snapref-character:has(#sr-enable input:checked) > .label-wrap span:first-child::after {
+:is(#snapref-character,#snapref-restyle) :is(#sr-status,#sri-status) p {margin:0;font-size:13px}
+:is(#snapref-character,#snapref-restyle) .sr-help {color:var(--body-text-color-subdued);font-size:12px;line-height:1.5}
+:is(#snapref-character,#snapref-restyle):has(:is(#sr-enable,#sri-enable) input:checked) > .label-wrap span:first-child::after {
   content:"✓ Enabled"; margin-inline-start:10px; font-size:11px;
   padding:2px 8px; border-radius:20px; background:rgba(40,162,153,.18);
 }
 
-#snapref-character #sr-guidance {padding:5px 10px 10px;color:var(--body-text-color-subdued)}
-#snapref-character #sr-mode label:has(input:checked) {background:rgba(40,162,153,.16);border-color:#269d97}
-#snapref-character #sr-mode label {min-width:100px;justify-content:center}
+:is(#snapref-character,#snapref-restyle) #sr-guidance {padding:5px 10px 10px;color:var(--body-text-color-subdued)}
+:is(#snapref-character,#snapref-restyle) #sr-mode label:has(input:checked) {background:rgba(40,162,153,.16);border-color:#269d97}
+:is(#snapref-character,#snapref-restyle) #sr-mode label {min-width:100px;justify-content:center}
 
-#snapref-character .sr-info {
+:is(#snapref-character,#snapref-restyle) .sr-info {
   color:var(--body-text-color-subdued); cursor:help; font:18px/22px system-ui;
   padding:0 5px; margin-right:auto; border-radius:5px;
 }
-#snapref-character .sr-info:is(:hover,:focus-visible) {color:var(--body-text-color);background:rgba(40,162,153,.2)}
-#sr-tooltip {
+:is(#snapref-character,#snapref-restyle) .sr-info:is(:hover,:focus-visible) {color:var(--body-text-color);background:rgba(40,162,153,.2)}
+#sr-tooltip, #sri-tooltip {
   position:fixed; z-index:100000; width:min(300px,calc(100vw - 16px)); box-sizing:border-box;
   padding:10px 13px; background:#14232e; color:#f3f7fa; border:1px solid #4e8386;
   font:13px/1.5 system-ui; border-radius:8px; box-shadow:0 4px 16px #0004; pointer-events:none;
 }
-#snapref-character .sr-balance {padding:6px 10px; background:rgba(40,162,153,.08);border-radius:6px;font-size:13px}
-#snapref-character .sr-balance summary {cursor:pointer;font-weight:600}
-#snapref-character .sr-balance p {margin:6px 0;line-height:1.5}
+:is(#snapref-character,#snapref-restyle) .sr-balance {padding:6px 10px; background:rgba(40,162,153,.08);border-radius:6px;font-size:13px}
+:is(#snapref-character,#snapref-restyle) .sr-balance summary {cursor:pointer;font-weight:600}
+:is(#snapref-character,#snapref-restyle) .sr-balance p {margin:6px 0;line-height:1.5}

@@ -1,10 +1,7 @@
 "use strict";
 
 (() => {
-    function attach() {
-        const panel = document.querySelector("#snapref-character");
-        if (!panel) return;
-        observer.disconnect();
+    function attach(panel, restyle) {
         if (panel.dataset.helpReady) return;
         panel.dataset.helpReady = "true";
 
@@ -29,7 +26,7 @@
             '<p>Start at <b>0.5 Character / 0.85 Style</b>. If the face or outfit drifts, raise Character first. If the reference still changes the costume, lower Style or try Identity focused (1 / 0.35).</p>' +
             '<p>For more of the target finish, raise Style in small steps. Keep Fidelity at 1 and reuse the same seed while comparing. The strengths are independent and can add up to more than 1.</p>';
         const tip = document.createElement("div");
-        tip.id = "sr-tooltip";
+        tip.id = restyle ? "sri-tooltip" : "sr-tooltip";
         tip.setAttribute("role", "tooltip");
         tip.hidden = true;
         document.body.append(tip);
@@ -50,13 +47,13 @@
             tip.style.top = (r.top > tip.offsetHeight + 12 ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + "px";
         }
         function refresh() {
-            const mode = panel.querySelector("#sr-mode input:checked")?.value;
+            const mode = restyle ? "Style" : panel.querySelector("#sr-mode input:checked")?.value;
             const hint = panel.querySelector("#sr-guidance");
-            if (!hint || !help[mode]) return;
-            if (!guide.isConnected) hint.after(guide);
+            if (!help[mode]) return;
+            if (hint && !guide.isConnected) hint.after(guide);
             guide.hidden = mode !== "Character + Style";
             ["strength", "fidelity", "style-strength"].forEach((id, index) => {
-                const label = panel.querySelector("#sr-" + id + " .head label");
+                const label = panel.querySelector((restyle ? "#sri-" : "#sr-") + id + " .head label");
                 if (!label) return;
                 let button = label.parentElement.querySelector(".sr-info");
                 if (!button) {
@@ -81,7 +78,14 @@
         new MutationObserver(refresh).observe(panel, {childList: true, subtree: true});
         refresh();
     }
-    const observer = new MutationObserver(attach);
+    function init() {
+        const txt = document.querySelector("#snapref-character");
+        const img = document.querySelector("#snapref-restyle");
+        if (txt) attach(txt, false);
+        if (img) attach(img, true);
+        if (txt && img) observer.disconnect();
+    }
+    const observer = new MutationObserver(init);
     observer.observe(document.documentElement, {childList: true, subtree: true});
-    attach();
+    init();
 })();

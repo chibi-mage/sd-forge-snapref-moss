@@ -90,4 +90,13 @@ A separate Forge browser test verified the new default with an older saved style
 
 Four Forge comparisons used the same portrait, prompts, seeds and Fidelity 1 as the archived Character renders. With 0.8 the laugh was wider and the rear jacket simpler. At 1.0 more uniform details survived in the smiling and surprised views. Neither achieved a strict profile. Keep 1.0 as the default pending broader review. Try 0.8 for expressions.
 
-The installed ComfyUI Advanced node worked with a VAE-encoded whole image in place of the empty latent. Four renders compared Style off and on at denoise 0.45 and 0.75 with a separate style reference, strength 1, fidelity 1 and seed 197162. The higher denoise showed the clearer finish change. This verifies the ComfyUI path only. Whole-image Style is the next Forge priority.
+The installed ComfyUI Advanced node worked with a VAE-encoded whole image in place of the empty latent. Four renders compared Style off and on at denoise 0.45 and 0.75 with a separate style reference, strength 1, fidelity 1 and seed 197162. The higher denoise showed the clearer finish change. This verifies the ComfyUI path only. The following milestone covers Forge.
+
+
+## Forge whole-image img2img Style
+
+Eight paired tests on two illustrated inputs with one shared style example, seeds 197162 and 8701426, 768 × 1024, Euler Simple, 28 actual steps, CFG 4, SLG 22 and no LoRAs. Native MOSS reference mode was disabled. Five Style pairs and three plain controls covered denoise 0.45, 0.65, 0.75 and 1.0. At 0.65 we tested strengths 0.6 and 1 at fidelity 1.
+
+Median per-pair RGB MAE across all eight pairs was 2.19/255. Styled pairs below full denoise ranged from 1.69 to 3.23. At 1.0 the cross-engine difference was 6.74. Swapping only the source image at 1.0 yielded identical Forge pixels, so use less denoise to preserve composition. These are limited comparisons with a single character.
+
+With an uploaded reference, disabled and zero-strength runs omitted adapter metadata. Their RGB MAE versus the plain Forge control was 1.74 and 1.69 respectively. The installed Flux2 VAE samples the source posterior, a possible source of variation. Exact bypass pixel parity was not established. Browser checks covered upload, enable, missing reference, help, slider reset, disable and independent txt2img controls. Masked workflows and native edit modes are unsupported.

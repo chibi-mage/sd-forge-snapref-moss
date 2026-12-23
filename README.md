@@ -1,6 +1,6 @@
 # SnapRef MOSS for Forge Neo
 
-Guide identity, rendering style or both with one to four reference images in MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled. Hover, tap or focus the ⓘ beside a slider for mode-specific guidance. In Character + Style, expand **Balancing character and style** to tune one strength at a time.
+Guide identity, rendering style or both with one to four reference images in MOSS Image Base txt2img. Restyle a whole image in img2img with a separate style example. Tested on Forge Neo 2900d594. The panel starts disabled. Hover, tap or focus the ⓘ beside a slider for mode-specific guidance. In Character + Style, expand **Balancing character and style** to tune one strength at a time.
 
 ## Install
 
@@ -26,7 +26,29 @@ Open **Additional references** to add up to three more images in a single mode, 
 - **Fidelity** controls how selectively the reference guides the positive branch under CFG. Lower it for a looser match. **Reset sliders** restores the standalone defaults.
 - Uncheck the box or set all active strengths to zero for plain generation. Output metadata records the active settings, view count, grids and short RGB digests in slot order. Supply the same images again to reproduce a run.
 
+## Whole-image style transfer
+
+1. Select MOSS Image Base. Set **[Moss-Image] Reference Method** to **Disable**. The native edit modes use a separate reference path.
+2. Put the original in Forge’s standard **img2img** tab. Match its aspect ratio and describe the original subject, pose and setting in the prompt.
+3. Open **SnapRef MOSS · Style transfer**, check **Enable** and drop a rendering example into **Style reference**. Start with Style strength 1 and Fidelity 1.
+4. Use Forge’s **Denoising strength** to control how much of the source is redrawn. Start at 0.45 for small changes. Try 0.65–0.75 for a stronger effect. At 1 the original composition can disappear.
+5. Hold seed and denoise fixed while tuning Style strength. Reduce it if features from the style example leak in. Disable SnapRef or set strength to zero to compare plain img2img. Reset style sliders leaves denoise unchanged.
+
+For a ComfyUI comparison, enable Forge’s **During img2img, do exactly the number of Steps the slider specifies**. Use the same seed, steps, sampler, schedule and denoise. Connect the VAE-encoded original to KSampler and the style example to SnapRef Advanced in Style mode. Use the same VAE in both paths.
+
 ## API
+
+For `/sdapi/v1/img2img`, supply the original in `init_images` and the style example in argument 2. The four script arguments are enable, style image, strength and fidelity. The API key is shared with txt2img. The img2img panel only applies Style.
+
+    {
+      "init_images": ["<base64 original>"],
+      "denoising_strength": 0.65,
+      "override_settings": {"moss_do_reference": "Disable", "img2img_fix_steps": true},
+      "alwayson_scripts": {
+        "SnapRef Character": {"args": [true, "<base64 style>", 1.0, 1.0]}
+      }
+    }
+
 
 Add the following to an ordinary Forge txt2img request. Replace the placeholder with base64 image data. Arguments are enable, image, strength (0–2) and fidelity (0–1).
 
@@ -48,7 +70,7 @@ For independent sources and strengths use the following argument order. Replace 
 
 Pass both strengths explicitly in arguments 3 and 10. For **Identity focused**, change them to 1.0 and 0.35 respectively. Argument 4 is fidelity. Slots 5–7 are ignored in combined mode. Optional arguments 11 and 12 add a character and style example respectively. The API also accepts Mix as an alias. For ComfyUI Advanced choose Mix with roles char,style,char,style, style_share -1, global strength 1, the same independent strengths and fidelity, background kept and separate characters off. Assign the primary images to slots 1 and 2. ComfyUI Character & Style reads each source for both roles.
 
-In single modes append up to three more base64 images after fidelity. For example, [true, "portrait", 1, 1, "three-quarter", "back", null] uses three images once the placeholders are replaced. The primary image is required when active. Empty extra slots are skipped. For ComfyUI comparisons, use the matching mode in Advanced with separate characters off, background kept and equal weights. Use one output per job for comparisons. Avoid other block replacements and native reference conditioning. Separate characters, per-view weights, masking and img2img are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
+In single modes append up to three more base64 images after fidelity. For example, [true, "portrait", 1, 1, "three-quarter", "back", null] uses three images once the placeholders are replaced. The primary image is required when active. Empty extra slots are skipped. For ComfyUI comparisons, use the matching mode in Advanced with separate characters off, background kept and equal weights. Use one output per job for comparisons. Avoid other block replacements and native reference conditioning. Separate characters, per-view weights, masking and inpainting are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
 
 ## Attribution
 
