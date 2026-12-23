@@ -14,6 +14,12 @@
                 "Controls how strongly the example guides lines, shading and color. Lower it if the example’s costume or facial features creep in.",
                 "At 1, only the positive prompt gets style guidance. Lower values also guide the negative branch, which can soften the style effect when CFG is above 1."
             ],
+            "Multiple Characters": [
+                "Controls likeness for everyone. Start at 1 for outfits or try Conversation at 0.75 for more freedom to turn. At zero all SnapRef guidance stops.",
+                "Applies to all characters and shared style. Start at 1. Lower values can soften the match under CFG.",
+                "",
+                "One rendering example for the entire scene. Try 0.85 for a strong finish or 0.35 to protect costumes. Empty or zero turns style off."
+            ],
             "Character + Style": [
                 "Raise this to recover hair, facial features or clothing from the left reference. Lower it to give the style and pose more room. Zero ignores the character images.",
                 "Shared by both references. At 1, only the positive prompt gets guidance. Lower values can loosen both matches under CFG. Use the strength sliders to change their balance.",
@@ -52,7 +58,7 @@
             if (!help[mode]) return;
             if (hint && !guide.isConnected) hint.after(guide);
             guide.hidden = mode !== "Character + Style";
-            ["strength", "fidelity", "style-strength"].forEach((id, index) => {
+            ["strength", "fidelity", "style-strength", "shared-strength"].forEach((id, index) => {
                 const label = panel.querySelector((restyle ? "#sri-" : "#sr-") + id + " .head label");
                 if (!label) return;
                 let button = label.parentElement.querySelector(".sr-info");

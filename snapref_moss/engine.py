@@ -68,10 +68,14 @@ def encode(dm, latents, weights, device, dtype, strength, fidelity, mode):
         if root.meta.get("arm") != "v4_style" or not (root.meta.get("branch") or {}).get("base_sha256"):
             raise ValueError("Style requires the full SnapRef v4 style adapter.")
         ad = root
+    elif mode == "Multiple Characters":
+        ad = root.multi
+        if ad is None:
+            raise ValueError("This adapter lacks the v4 multi-person weights.")
     elif mode == "Character":
         ad = root.character
     else:
-        raise ValueError("Choose Character or Style.")
+        raise ValueError("Unknown SnapRef branch.")
     if ad is None or len(dm.layers) != ad.layers or dm.layers[0].num_heads != ad.heads:
         raise ValueError("Expected a SnapRef v4 adapter and matching MOSS Base.")
     try:

@@ -100,3 +100,9 @@ Eight paired tests on two illustrated inputs with one shared style example, seed
 Median per-pair RGB MAE across all eight pairs was 2.19/255. Styled pairs below full denoise ranged from 1.69 to 3.23. At 1.0 the cross-engine difference was 6.74. Swapping only the source image at 1.0 yielded identical Forge pixels, so use less denoise to preserve composition. These are limited comparisons with a single character.
 
 With an uploaded reference, disabled and zero-strength runs omitted adapter metadata. Their RGB MAE versus the plain Forge control was 1.74 and 1.69 respectively. The installed Flux2 VAE samples the source posterior, a possible source of variation. Exact bypass pixel parity was not established. Browser checks covered upload, enable, missing reference, help, slider reset, disable and independent txt2img controls. Masked workflows and native edit modes are unsupported.
+
+## Multiple Characters
+
+Compared 12 two-person Forge renders to archived ComfyUI Advanced outputs across two seeds. Replayed the original prompts, input order and references with the v4 multi-person weights, 1152 × 832, 28 Euler Simple steps, CFG 4, SLG 22, Fidelity 1 and no LoRAs. Character strength was 1 or 0.75. Five cases also used a shared style example at 0.85. The median per-pair RGB MAE was 13.45/255 (range 6.88–31.66). The largest difference involved framing and costume details in a styled portrait. The facing directions were more reliable with explicit opposing profiles than with three-quarter conversation prompts. Visual agreement does not imply exact parity.
+
+Browser checks covered missing portraits, the two-person preset, optional style, four-slot limit, clearing extra portraits, mode changes, reset, disable and the existing img2img controls. The three- and four-person controls were exercised in the browser only. Image quality for more than two people has not been validated.

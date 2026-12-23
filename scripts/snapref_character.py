@@ -30,6 +30,7 @@ def picture(value):
 
 
 MIX = "Character + Style"
+MULTI = "Multiple Characters"
 # Slider order is primary strength, fidelity, style strength.
 BLEND = (.5, 1., .85)
 IDENTITY = (1., 1., .35)
@@ -37,6 +38,10 @@ SINGLE = (1., 1., BLEND[2])
 
 
 def guidance(mode):
+    if mode == MULTI:
+        return ("Use one portrait per person. Name each side, hair and outfit in the prompt. "
+                "For conversation, try “pilot on the left facing right, knight on the right facing left, "
+                "their eyes meet.” Upload order does not assign positions.")
     if mode == MIX:
         return "Left guides identity and clothing. Right guides rendering. Set either strength to zero to ignore that side."
     if mode == "Style":
@@ -44,7 +49,18 @@ def guidance(mode):
     return "Guide identity and clothing. Use one person across all views and describe the new pose in your prompt."
 
 
-def sources(mode, image, strength, extras, style_image, style_strength, char_extra, style_extra):
+def sources(mode, image, strength, extras, style_image, style_strength, char_extra, style_extra,
+            people=(), shared_image=None, shared_strength=.85):
+    if mode == MULTI:
+        if image is None or not people or people[0] is None:
+            raise ValueError("Add portraits for Character 1 and Character 2.")
+        portraits = (image, *(x for x in people if x is not None))
+        groups = [(MULTI, strength, portraits)]
+        if shared_image is not None and shared_strength:
+            if len(portraits) > 3:
+                raise ValueError("Use up to three characters with shared style, or set shared strength to zero.")
+            groups.append(("Style", shared_strength, (shared_image,)))
+        return groups
     if mode == MIX:
         return [("Character", strength, (image, char_extra)),
                 ("Style", style_strength, (style_image, style_extra))]
@@ -54,13 +70,23 @@ def sources(mode, image, strength, extras, style_image, style_strength, char_ext
 
 
 def panel_status(enabled, image, strength, mode="Character", style_image=None, style_strength=BLEND[2],
-                 char_extra=None, style_extra=None, *extras):
+                 char_extra=None, style_extra=None, view2=None, view3=None, view4=None,
+                 person2=None, person3=None, person4=None, shared_image=None, shared_strength=.85):
+    extras = (view2, view3, view4)
     if not enabled:
         return "Off · References ignored"
     if not strength and (mode != MIX or not style_strength):
         return "Off · Strength is zero"
     if not WEIGHTS.is_file():
         return "Adapter missing · Add snapref_moss_v4_fp8.safetensors to models/snapref_moss."
+    if mode == MULTI:
+        try:
+            groups = sources(mode, image, strength, (), None, 0, None, None,
+                             (person2, person3, person4), shared_image, shared_strength)
+        except ValueError as exc:
+            return str(exc)
+        finish = f"Shared style at {shared_strength:g}" if len(groups) == 2 else "Shared style off"
+        return f"Ready · {len(groups[0][2])} characters at {strength:g} · {finish}"
     parts = []
     for name, gain, images in sources(mode, image, strength, extras, style_image,
                                       style_strength, char_extra, style_extra):
@@ -88,11 +114,13 @@ def switch_mode(mode, previous, strength, fidelity, style_strength):
     saved = {**saved, last: (strength, fidelity, style_strength)}
     primary, shared, style = saved.get(mode, defaults(mode))
     mix = mode == MIX
-    return (guidance(mode), gr.update(visible=mix), gr.update(visible=not mix),
-            gr.update(visible=mix), gr.update(label="Character reference" if mix else "Primary reference"),
-            gr.update(label="Character strength" if mix else "Strength", value=primary),
-            shared, style, gr.update(visible=mix), gr.update(visible=not mix),
-            gr.update(value="Reset to blend" if mix else "Reset sliders"), (mode, saved))
+    multi = mode == MULTI
+    return (guidance(mode), gr.update(visible=mix), gr.update(visible=not (mix or multi)),
+            gr.update(visible=mix), gr.update(label="Character 1" if multi else "Character reference" if mix else "Primary reference"),
+            gr.update(label="Character strength" if mix or multi else "Strength", value=primary),
+            shared, style, gr.update(visible=mix), gr.update(visible=not (mix or multi)),
+            gr.update(value="Reset to blend" if mix else "Reset sliders"), (mode, saved),
+            gr.update(visible=multi), gr.update(visible=multi), gr.update(visible=multi))
 
 
 def fail(message):
@@ -156,7 +184,7 @@ class Script(scripts.Script):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sr-enable")
                 gr.HTML('<span class="sr-tag">MOSS BASE &nbsp; / &nbsp; v4</span>')
-            mode = gr.Radio(["Character", "Style", MIX], value="Character", label="Mode", elem_id="sr-mode")
+            mode = gr.Radio(["Character", "Style", MIX, MULTI], value="Character", label="Mode", elem_id="sr-mode")
             hint = gr.Markdown(guidance("Character"), elem_id="sr-guidance")
             def slot(label, key, height=210):
                 return gr.Image(label=label, type="pil", image_mode="RGBA", format="png",
@@ -166,6 +194,10 @@ class Script(scripts.Script):
                 with gr.Column(min_width=190):
                     image = slot("Primary reference", "sr-image")
                     strength = gr.Slider(0, 2, value=1, step=.05, label="Strength", elem_id="sr-strength")
+                with gr.Column(min_width=190, visible=False) as second_column:
+                    person2 = slot("Character 2", "sr-person2")
+                    conversation = gr.Button("Conversation", elem_id="sr-conversation", size="sm")
+                    gr.HTML('<div class="sr-help">Character 0.75 · Fidelity 1 · Optional style 0.85</div>')
                 with gr.Column(min_width=190, visible=False) as style_column:
                     style_image = slot("Style reference", "sr-style")
                     style_strength = gr.Slider(0, 2, value=BLEND[2], step=.05, label="Style strength",
@@ -176,6 +208,21 @@ class Script(scripts.Script):
                     soft = gr.Button("More freedom", size="sm")
                     identity = gr.Button("Identity focused", visible=False, size="sm", elem_id="sr-identity")
                     reset = gr.Button("Reset sliders", size="sm")
+            with gr.Column(visible=False) as shared_panel:
+                with gr.Row():
+                    shared_image = slot("Shared style (optional)", "sr-shared", 145)
+                    with gr.Column(min_width=180):
+                        shared_strength = gr.Slider(0, 2, value=.85, step=.05,
+                                                    label="Shared style strength", elem_id="sr-shared-strength")
+                        gr.Markdown("Leave empty for character guidance alone. Use up to three people with style.")
+            with gr.Column(visible=False) as people_panel:
+                with gr.Accordion("More characters · optional", open=False):
+                    with gr.Row():
+                        person3 = slot("Character 3", "sr-person3", 150)
+                        person4 = slot("Character 4", "sr-person4", 150)
+                    gr.Markdown("Loaded portraits remain active when collapsed.")
+                    clear_people = gr.Button("Clear characters 3 and 4", size="sm")
+                    clear_people.click(lambda: (None, None), outputs=[person3, person4], queue=False)
             with gr.Column(visible=False) as mixed_views:
                 with gr.Accordion("Additional references · one per role", open=False):
                     with gr.Row():
@@ -195,18 +242,22 @@ class Script(scripts.Script):
             sliders = [strength, fidelity, style_strength]
             mode.change(switch_mode, [mode, previous, *sliders],
                         [hint, style_column, single_views, mixed_views, image, *sliders,
-                         identity, soft, reset, previous], queue=False)
+                         identity, soft, reset, previous, second_column, shared_panel, people_panel], queue=False)
             identity.click(lambda: IDENTITY, outputs=sliders, queue=False)
             soft.click(lambda: (.5, 1.), outputs=[strength, fidelity], queue=False)
-            reset.click(defaults, inputs=mode, outputs=sliders, queue=False)
-            inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras]
+            conversation.click(lambda: (.75, 1., .85), outputs=[strength, fidelity, shared_strength], queue=False)
+            reset.click(lambda m: (*defaults(m), .85 if m == MULTI else gr.update()),
+                        inputs=mode, outputs=[*sliders, shared_strength], queue=False)
+            multi_inputs = [person2, person3, person4, shared_image, shared_strength]
+            inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras, *multi_inputs]
             for component in inputs:
                 component.change(panel_status, inputs, status, queue=False)
-        return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra]
+        return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs]
 
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=None, fidelity=1.,
                                       view2=None, view3=None, view4=None, mode="Character", style_image=None,
-                                      style_strength=BLEND[2], char_extra=None, style_extra=None, **kwargs):
+                                      style_strength=BLEND[2], char_extra=None, style_extra=None, person2=None,
+                                      person3=None, person4=None, shared_image=None, shared_strength=.85, **kwargs):
         if self.is_img2img:
             mode = "Style"
         if mode == "Mix":
@@ -226,7 +277,8 @@ class Script(scripts.Script):
                 if shared.opts.moss_do_reference != "Disable":
                     raise ValueError("Set [Moss-Image] Reference Method to Disable for SnapRef img2img.")
             groups = sources(mode, image, strength, (view2, view3, view4), style_image,
-                             style_strength, char_extra, style_extra)
+                             style_strength, char_extra, style_extra, (person2, person3, person4),
+                             shared_image, shared_strength)
             from snapref_moss import engine
             dm = unet.model.diffusion_model
             if not isinstance(dm, engine.moss.MOSSImage):
@@ -270,7 +322,11 @@ class Script(scripts.Script):
                 "SnapRef grid": "+".join(grids), "SnapRef views": len(banks),
                 "SnapRef background": "keep",
             })
-            if mode == MIX:
+            if mode == MULTI:
+                p.extra_generation_params.update({"SnapRef character strength": strength,
+                                                  "SnapRef characters": len(groups[0][2]),
+                                                  "SnapRef style strength": shared_strength if "Style" in roles else 0})
+            elif mode == MIX:
                 p.extra_generation_params.update({"SnapRef character strength": strength,
                                                   "SnapRef style strength": style_strength,
                                                   "SnapRef roles": "+".join(roles)})

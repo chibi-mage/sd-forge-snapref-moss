@@ -26,6 +26,16 @@ Open **Additional references** to add up to three more images in a single mode, 
 - **Fidelity** controls how selectively the reference guides the positive branch under CFG. Lower it for a looser match. **Reset sliders** restores the standalone defaults.
 - Uncheck the box or set all active strengths to zero for plain generation. Output metadata records the active settings, view count, grids and short RGB digests in slot order. Supply the same images again to reproduce a run.
 
+## Multiple Characters
+
+Select **txt2img → SnapRef MOSS → Multiple Characters**. Upload a different person in each of the first two slots. Use **More characters** for up to two more. For several views of one person use Character mode instead. The first portrait is shared with the other modes. Extra portraits and the shared style belong only to this mode.
+
+- Start at Character 1 and Fidelity 1. Describe each person’s position, hair and costume in the prompt. Upload order does not assign screen positions.
+- **Conversation** sets Character 0.75, Fidelity 1 and shared style strength 0.85. For eye contact try “two opposing profiles, pilot on the left facing right, knight on the right facing left, their eyes meet.” Keep distinct visual cues for each person.
+- An optional **Shared style** image guides the entire scene. Leave it empty or set its strength to zero to skip style. The four-image budget allows three people plus one style or four people alone. Extra portraits stay active when collapsed.
+- **Reset sliders** restores 1 / 1 / 0.85 and keeps images loaded. Character strength zero bypasses this mode entirely.
+- For ComfyUI Advanced use **Separate characters** with Character mode or Mix, one char role per portrait followed by style if present, style_share -1, global strength 1 and independent strengths. Keep the background and input order unchanged. Review facial features, eyelines and wardrobe individually.
+
 ## Whole-image style transfer
 
 1. Select MOSS Image Base. Set **[Moss-Image] Reference Method** to **Disable**. The native edit modes use a separate reference path.
@@ -70,7 +80,13 @@ For independent sources and strengths use the following argument order. Replace 
 
 Pass both strengths explicitly in arguments 3 and 10. For **Identity focused**, change them to 1.0 and 0.35 respectively. Argument 4 is fidelity. Slots 5–7 are ignored in combined mode. Optional arguments 11 and 12 add a character and style example respectively. The API also accepts Mix as an alias. For ComfyUI Advanced choose Mix with roles char,style,char,style, style_share -1, global strength 1, the same independent strengths and fidelity, background kept and separate characters off. Assign the primary images to slots 1 and 2. ComfyUI Character & Style reads each source for both roles.
 
-In single modes append up to three more base64 images after fidelity. For example, [true, "portrait", 1, 1, "three-quarter", "back", null] uses three images once the placeholders are replaced. The primary image is required when active. Empty extra slots are skipped. For ComfyUI comparisons, use the matching mode in Advanced with separate characters off, background kept and equal weights. Use one output per job for comparisons. Avoid other block replacements and native reference conditioning. Separate characters, per-view weights, masking and inpainting are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
+In single modes append up to three more base64 images after fidelity. For example, [true, "portrait", 1, 1, "three-quarter", "back", null] uses three images once the placeholders are replaced. The primary image is required when active. Empty extra slots are skipped. For ComfyUI comparisons, use the matching mode in Advanced with separate characters off, background kept and equal weights. Use one output per job for comparisons. Avoid other block replacements and native reference conditioning. Per-view weights, masking and inpainting are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
+
+For Multiple Characters, keep the same txt2img script key. Argument 2 is the first portrait, 3 is character strength, 4 is fidelity and 8 is the mode. Arguments 13–15 are portraits 2–4, 16 is the optional shared style image and 17 is its strength. Supply base64 images. For example, two people with the Conversation preset and optional style use
+
+    {
+      "SnapRef Character": {"args": [true, "<person 1>", 0.75, 1.0, null, null, null, "Multiple Characters", null, 0.85, null, null, "<person 2>", null, null, "<style>", 0.85]}
+    }
 
 ## Attribution
 
