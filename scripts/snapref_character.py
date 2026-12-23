@@ -29,25 +29,55 @@ def picture(value):
     return rgb
 
 
+MIX = "Character + Style"
+
+
 def guidance(mode):
+    if mode == MIX:
+        return "Left guides identity and clothing. Right guides rendering. Set either strength to zero to ignore that side."
     if mode == "Style":
         return "Guide linework, shading and color. Describe the subject in your prompt. Details from the reference can carry over."
     return "Guide identity and clothing. Use one person across all views and describe the new pose in your prompt."
 
 
-def panel_status(enabled, image, strength, mode="Character", *extras):
+def sources(mode, image, strength, extras, style_image, style_strength, char_extra, style_extra):
+    if mode == MIX:
+        return [("Character", strength, (image, char_extra)),
+                ("Style", style_strength, (style_image, style_extra))]
+    if mode not in ("Character", "Style"):
+        raise ValueError("Choose Character, Style or Character + Style.")
+    return [(mode, strength, (image, *extras))]
+
+
+def panel_status(enabled, image, strength, mode="Character", style_image=None, style_strength=.35,
+                 char_extra=None, style_extra=None, *extras):
     if not enabled:
         return "Off · References ignored"
-    if not strength:
+    if not strength and (mode != MIX or not style_strength):
         return "Off · Strength is zero"
     if not WEIGHTS.is_file():
         return "Adapter missing · Add snapref_moss_v4_fp8.safetensors to models/snapref_moss."
-    if image is None:
-        return f"{mode} · Add a primary reference before generating."
-    w, h = imaging.ref_size(*image.size)
-    count = 1 + sum(x is not None for x in extras)
-    label = "reference" if count == 1 else "references"
-    return f"Ready · {mode} · {count} {label} · primary {w} × {h} · background kept"
+    parts = []
+    for name, gain, images in sources(mode, image, strength, extras, style_image,
+                                      style_strength, char_extra, style_extra):
+        if not gain:
+            continue
+        if images[0] is None:
+            return f"Add a {name.lower()} reference before generating."
+        count = sum(x is not None for x in images)
+        if mode != MIX:
+            w, h = imaging.ref_size(*image.size)
+            label = "reference" if count == 1 else "references"
+            return f"Ready · {mode} · {count} {label} · primary {w} × {h} · background kept"
+        parts.append(f"{name} × {count} at {gain:g}")
+    return "Ready · " + " · ".join(parts)
+
+
+def switch_mode(mode):
+    mix = mode == MIX
+    return (guidance(mode), gr.update(visible=mix), gr.update(visible=not mix),
+            gr.update(visible=mix), gr.update(label="Character reference" if mix else "Primary reference"),
+            gr.update(label="Character strength" if mix else "Strength"))
 
 
 def fail(message):
@@ -83,85 +113,112 @@ class Script(scripts.Script):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sr-enable")
                 gr.HTML('<span class="sr-tag">MOSS BASE &nbsp; / &nbsp; v4</span>')
-            mode = gr.Radio(["Character", "Style"], value="Character", label="Mode", elem_id="sr-mode")
+            mode = gr.Radio(["Character", "Style", MIX], value="Character", label="Mode", elem_id="sr-mode")
             hint = gr.Markdown(guidance("Character"), elem_id="sr-guidance")
-            mode.change(guidance, mode, hint, queue=False)
+            def slot(label, key, height=210):
+                return gr.Image(label=label, type="pil", image_mode="RGBA", format="png",
+                                sources=["upload", "clipboard"], height=height, min_width=165, elem_id=key)
+
             with gr.Row():
-                with gr.Column(min_width=190, scale=5):
-                    image = gr.Image(label="Primary reference", type="pil", image_mode="RGBA",
-                                     format="png", sources=["upload", "clipboard"], height=230,
-                                     elem_id="sr-image")
-                with gr.Column(min_width=205, scale=6):
-                    strength = gr.Slider(0, 2, value=1, step=.05, label="Strength",
-                                         info="Start at 1.0. Try 0.5 for a difficult pose.", elem_id="sr-strength")
-                    fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity",
-                                         info="Lower for a looser match under CFG.", elem_id="sr-fidelity")
+                with gr.Column(min_width=190):
+                    image = slot("Primary reference", "sr-image")
+                    strength = gr.Slider(0, 2, value=1, step=.05, label="Strength", elem_id="sr-strength")
+                with gr.Column(min_width=190, visible=False) as style_column:
+                    style_image = slot("Style reference", "sr-style")
+                    style_strength = gr.Slider(0, 2, value=.35, step=.05, label="Style strength",
+                                               elem_id="sr-style-strength")
+            with gr.Row():
+                fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity",
+                                     info="Shared across active references.", elem_id="sr-fidelity")
+                with gr.Column(min_width=155):
+                    soft = gr.Button("More freedom", size="sm")
+                    reset = gr.Button("Reset sliders", size="sm")
+            with gr.Column(visible=False) as mixed_views:
+                with gr.Accordion("Additional references · one per role", open=False):
                     with gr.Row():
-                        soft = gr.Button("More freedom", size="sm", min_width=94)
-                        reset = gr.Button("Reset sliders", size="sm", min_width=94)
-            with gr.Accordion("Additional references", open=False, elem_id="sr-views"):
-                gr.Markdown("All loaded images use the selected mode, even when collapsed. Switching modes keeps the images.")
+                        char_extra = slot("Extra character view", "sr-char-extra", 160)
+                        style_extra = slot("Extra style example", "sr-style-extra", 160)
+                    clear_mix = gr.Button("Clear both extras", size="sm")
+                    clear_mix.click(lambda: (None, None), outputs=[char_extra, style_extra], queue=False)
+            with gr.Accordion("Additional references", open=False, elem_id="sr-views") as single_views:
+                gr.Markdown("These slots apply to single modes only. Loaded images stay active when collapsed.")
                 with gr.Row():
-                    extras = [
-                        gr.Image(label=f"Reference {i}", type="pil", image_mode="RGBA", format="png",
-                                 sources=["upload", "clipboard"], height=175, min_width=150,
-                                 elem_id=f"sr-view-{i}")
-                        for i in range(2, 5)
-                    ]
+                    extras = [slot(f"Reference {i}", f"sr-view-{i}", 175) for i in range(2, 5)]
                 clear = gr.Button("Clear extra references", size="sm")
                 clear.click(lambda: (None, None, None), outputs=extras, queue=False)
             status = gr.Markdown(panel_status(False, None, 1), elem_id="sr-status")
-            gr.HTML('<div class="sr-help">Transparent areas become white. Turning Enable off keeps your images loaded.</div>')
+            gr.HTML('<div class="sr-help">The primary image stays loaded across modes. Transparent areas become white.</div>')
+            mode.change(switch_mode, mode, [hint, style_column, single_views, mixed_views, image, strength], queue=False)
             soft.click(lambda: (.5, 1.), outputs=[strength, fidelity], queue=False)
-            reset.click(lambda: (1., 1.), outputs=[strength, fidelity], queue=False)
-            for component in (enabled, image, strength, mode, *extras):
-                component.change(panel_status, [enabled, image, strength, mode, *extras], status, queue=False)
-        return [enabled, image, strength, fidelity, *extras, mode]
+            reset.click(lambda: (1., 1., .35), outputs=[strength, fidelity, style_strength], queue=False)
+            inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras]
+            for component in inputs:
+                component.change(panel_status, inputs, status, queue=False)
+        return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra]
 
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=1., fidelity=1.,
-                                      view2=None, view3=None, view4=None, mode="Character", **kwargs):
-        if not enabled or strength == 0:
+                                      view2=None, view3=None, view4=None, mode="Character", style_image=None,
+                                      style_strength=.35, char_extra=None, style_extra=None, **kwargs):
+        if mode == "Mix":
+            mode = MIX
+        if not enabled or (strength == 0 and (mode != MIX or style_strength == 0)):
             return
         objects = p.sd_model.forge_objects
         unet = objects.unet.clone()
         objects.unet = unet
         previous = unet.model_options.get("model_function_wrapper")
         try:
-            if mode not in ("Character", "Style"):
-                raise ValueError("Choose Character or Style.")
+            groups = sources(mode, image, strength, (view2, view3, view4), style_image,
+                             style_strength, char_extra, style_extra)
             from snapref_moss import engine
             dm = unet.model.diffusion_model
             if not isinstance(dm, engine.moss.MOSSImage):
                 raise ValueError("Select MOSS Image Base before enabling SnapRef.")
             if getattr(p, "enable_hr", False):
                 raise ValueError("Disable Hires. fix for this single-pass version.")
-            if not (0 < strength <= 2 and 0 <= fidelity <= 1):
+            if not (all(0 <= gain <= 2 for _, gain, _ in groups) and 0 <= fidelity <= 1):
                 raise ValueError("Strength must be 0–2 and fidelity 0–1.")
             if not WEIGHTS.is_file():
                 raise ValueError(panel_status(True, None, 1))
-            latents, digests, grids = [], [], []
-            for i, value in enumerate((image, view2, view3, view4)):
-                if i and value is None:
+            branches, digests, grids, roles = [], [], [], []
+            for name, gain, images in groups:
+                if not gain:
                     continue
-                rgb = picture(value)
-                digest = hashlib.sha256(str(rgb.size).encode() + rgb.tobytes()).hexdigest()
-                latent = engine.prepare(objects.vae, rgb)
-                latents.append(latent)
-                digests.append(digest[:16])
-                grids.append(f"{latent.shape[-1]}x{latent.shape[-2]}")
-            if len(latents) > 1:
-                # Reserve space for each additional KV bank and positional cache.
-                extra = sum(z.shape[-2] * z.shape[-1] for z in latents[1:])
-                unet.add_extra_preserved_memory_during_sampling(extra * 640 * 1024)
-            state = engine.Session(latents, WEIGHTS, strength, fidelity, mode)
+                if images[0] is None:
+                    raise ValueError(f"Add a {name.lower()} reference or set its strength to zero.")
+                latents = []
+                for value in images:
+                    if value is None:
+                        continue
+                    rgb = picture(value)
+                    digest = hashlib.sha256(str(rgb.size).encode() + rgb.tobytes()).hexdigest()
+                    latent = engine.prepare(objects.vae, rgb)
+                    latents.append(latent)
+                    digests.append(digest[:16])
+                    grids.append(f"{latent.shape[-1]}x{latent.shape[-2]}")
+                    roles.append(name)
+                branches.append((name, latents, gain))
+            banks = [z for _, group, _ in branches for z in group]
+            extra = sum(z.shape[-2] * z.shape[-1] for z in banks[1:])
+            # Leave headroom for the full Style adapter and the second read.
+            reserve = 2 * 1024**3 if "Style" in roles else 0
+            if reserve or extra:
+                unet.add_extra_preserved_memory_during_sampling(extra * 640 * 1024 + reserve)
+            state = engine.Session(branches, WEIGHTS, fidelity)
             p.snapref_session = state
             unet.set_model_unet_function_wrapper(bind(dm, state, previous))
             p.extra_generation_params.update({
-                "SnapRef": f"{mode} v4 FP8", "SnapRef strength": strength,
+                "SnapRef": f"{mode} v4 FP8",
                 "SnapRef fidelity": fidelity, "SnapRef reference": "+".join(digests),
-                "SnapRef grid": "+".join(grids), "SnapRef views": len(latents),
+                "SnapRef grid": "+".join(grids), "SnapRef views": len(banks),
                 "SnapRef background": "keep",
             })
+            if mode == MIX:
+                p.extra_generation_params.update({"SnapRef character strength": strength,
+                                                  "SnapRef style strength": style_strength,
+                                                  "SnapRef roles": "+".join(roles)})
+            else:
+                p.extra_generation_params["SnapRef strength"] = strength
         except Exception as exc:
             unet.set_model_unet_function_wrapper(fail(str(exc)))
 

@@ -1,6 +1,6 @@
 # SnapRef MOSS for Forge Neo
 
-Guide identity or rendering style with one to four reference images in MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled.
+Guide identity, rendering style or both with one to four reference images in MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled.
 
 ## Install
 
@@ -15,9 +15,11 @@ Open **txt2img → SnapRef MOSS**, check **Enable**, then choose one mode. Drop 
 - **Character** guides identity and costume. Start with a clear portrait, then add complementary views of the same person.
 - **Style** guides linework, shading and color. Describe the target subject and composition explicitly. Details from the source may carry over. Use examples with a consistent rendering style.
 
-**Enable** controls both modes. Turning it off bypasses SnapRef and keeps your images loaded. Switching modes applies the selected mode to every image. The background stays visible and transparency becomes white.
+- **Character + Style** uses separate inputs. Put the character on the left and a rendering example on the right. Start at 1.0 for Character and 0.35 for Style. Try 0.5 and 0.85 for more finish transfer if you can tolerate changes to hair or clothing. Fidelity affects both. Set either strength to zero to ignore that side completely.
 
-Open **Additional references** to add up to three more images. Each view is encoded independently at its own fitted size, with equal weight per key. Each extra full-size view adds about 1 GiB of KV data plus working memory. **Clear extra references** preserves the first portrait. Collapsing the section leaves its images active.
+**Enable** controls all modes. Turning it off bypasses SnapRef and keeps your images loaded. The primary image carries over between modes. In combined mode it serves as the character even if it was previously used for Style. Replace it if needed. Hidden slots from other modes are ignored. The background stays visible and transparency becomes white.
+
+Open **Additional references** to add up to three more images in a single mode, or one extra per role in combined mode. Each active role needs its primary image. Each view is encoded independently at its own fitted size, with equal weight per key. Each extra full-size view adds about 1 GiB of KV data plus working memory. Clearing extras preserves the primary images. Collapsing the section leaves its images active.
 
 - Start with both sliders at 1. Describe the visible outfit, hair, expression and camera angle.
 - **More freedom** sets strength to 0.5 and fidelity to 1. Try this if the portrait dominates the pose. It can also weaken costume and hair details.
@@ -32,13 +34,21 @@ Add the following to an ordinary Forge txt2img request. Replace the placeholder 
       "SnapRef Character": {"args": [true, "<base64 PNG>", 1.0, 1.0]}
     }
 
-The API key remains **SnapRef Character** for compatibility. The optional eighth argument selects **Character** (default) or **Style**. With a single Style reference, send
+The API key remains **SnapRef Character** for compatibility. The optional eighth argument selects **Character** (default), **Style** or **Character + Style**. With a single Style reference, send
 
     "alwayson_scripts": {
       "SnapRef Character": {"args": [true, "<base64 PNG>", 1.0, 1.0, null, null, null, "Style"]}
     }
 
-Append up to three more base64 images after fidelity. For example, [true, "portrait", 1, 1, "three-quarter", "back", null] uses three images once the placeholders are replaced. The primary image is required when active. Empty extra slots are skipped. For ComfyUI comparisons, use the matching mode in Advanced with separate characters off, background kept and equal weights. Use one output per job for comparisons. Avoid other block replacements and native reference conditioning. Combined Character + Style, separate characters, per-view weights, masking and img2img are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
+For independent sources and strengths use the following argument order. Replace the image placeholders with base64.
+
+    "alwayson_scripts": {
+      "SnapRef Character": {"args": [true, "<character>", 1.0, 1.0, null, null, null, "Character + Style", "<style>", 0.35, null, null]}
+    }
+
+Arguments 3 and 10 are character and style strengths. Argument 4 is fidelity. Slots 5–7 are ignored in combined mode. Optional arguments 11 and 12 add a character and style example respectively. The API also accepts Mix as an alias. For ComfyUI Advanced choose Mix with roles char,style,char,style, style_share -1, global strength 1, the same independent strengths and fidelity, background kept and separate characters off. Assign the primary images to slots 1 and 2. ComfyUI Character & Style reads each source for both roles.
+
+In single modes append up to three more base64 images after fidelity. For example, [true, "portrait", 1, 1, "three-quarter", "back", null] uses three images once the placeholders are replaced. The primary image is required when active. Empty extra slots are skipped. For ComfyUI comparisons, use the matching mode in Advanced with separate characters off, background kept and equal weights. Use one output per job for comparisons. Avoid other block replacements and native reference conditioning. Separate characters, per-view weights, masking and img2img are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
 
 ## Attribution
 

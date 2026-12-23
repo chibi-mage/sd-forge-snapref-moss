@@ -1,4 +1,4 @@
-"""Up to four Character or Style references per Forge request. No global model patches."""
+"""Up to four Character and Style references per Forge request. No global model patches."""
 from functools import partial
 import logging
 
@@ -119,9 +119,10 @@ def read_block(layer, run, args, extra):
 
 
 class Session:
-    def __init__(self, latents, weights, strength, fidelity, mode):
-        self.latents = latents
-        self.params = (weights, strength, fidelity, mode)
+    def __init__(self, branches, weights, fidelity):
+        self.branches = branches
+        self.weights = weights
+        self.fidelity = fidelity
         self.run = None
         self.reads = 0
 
@@ -131,7 +132,7 @@ class Session:
                 return previous(fn, a)
             return fn(a["input"], a["timestep"], **a["c"])
 
-        if self.params[2] == 1 and 0 not in args["cond_or_uncond"]:
+        if self.fidelity == 1 and 0 not in args["cond_or_uncond"]:
             return call(args)
         if dynamic_args.get("ref_latents", []):
             raise ValueError("Turn off MOSS native reference conditioning for SnapRef.")
@@ -144,11 +145,21 @@ class Session:
             raise RuntimeError("Another script is replacing MOSS blocks. Disable it before using SnapRef.")
         run = self.run
         if run is None:
-            path, strength, fidelity, mode = self.params
-            self.run = run = encode(dm, self.latents, path, args["input"].device,
-                                    fn.__self__.computation_dtype, strength, fidelity, mode)
+            # ComfyUI Mix independently normalizes the two reads. The primary
+            # run owns row selection and the optional style run owns its own KV.
+            for name, latents, strength in self.branches:
+                branch = encode(dm, latents, self.weights, args["input"].device,
+                                fn.__self__.computation_dtype, strength, self.fidelity, name)
+                if run is None:
+                    run = branch
+                else:
+                    run.style = branch
+            self.run = run
         run.hw = args["input"].shape[-2] * args["input"].shape[-1]
         run.cache.rotate_to(c["c_crossattn"].shape[1])
+        if run.style is not None:
+            run.style.hw = run.hw
+            run.style.cache.rotate_to(c["c_crossattn"].shape[1])
         for i, block in enumerate(dm.layers):
             dit.setdefault(("single_block", i), partial(read_block, Layer(block, i), run))
         replacements["dit"] = dit

@@ -68,3 +68,12 @@ Four fresh ComfyUI pairs tested a cross-subject reference without LoRAs. Three a
 The cold Forge render took 105.5 seconds with low VRAM warnings. Subsequent active requests took 14.2–19.1 seconds. These are local observations with no guarantee for other hardware or concurrent workloads.
 
 Confirmed exact decoded RGB matches for disabled Style with an image loaded, zero strength against a plain baseline, and the four-argument legacy Character request against its archived render. Browser checks covered changing mode, switching Enable off and on, keeping the primary image and clearing extra references. Combined guidance remains out of scope.
+
+## Separate Character + Style references
+
+Compared ten fresh pairs across three seeds, using the same stack and sampler as the earlier Character trial and no LoRAs. In Advanced Mix set style_share to -1 and global strength to 1. All matched cases used one image per role and fidelity 1. Two smile seeds covered (1, 0.35), (1, 0.85) and (0.5, 0.85). A laugh and rear turn used (1, 0.35). A second character tested (0.5, 0.5) against (1, 0.35).
+
+Median per-image RGB mean absolute error was 12.25/255. Forge took 57.6 seconds cold and 15.5–21.8 seconds warm on the trial machine. These are visual comparisons. The engines differed in small clothing and prop details. Lowering identity strength increased the influence of the rendering example. Equal strengths lost important costume features on one subject. Closed eyes remained difficult.
+
+A Forge-only four-input smoke test completed in 26.5 seconds and recorded two active references per role. Browser checks covered the mode switch, separate upload slots, clearing optional examples, slider resets, retained inputs and disabling. A missing active style input failed with an actionable error.
+The combined requests at (1, 0), (0, 1) and (0, 0) exactly reproduced the decoded RGB of prior Character, Style and plain renders respectively. The legacy four-argument request also matched Character exactly.
