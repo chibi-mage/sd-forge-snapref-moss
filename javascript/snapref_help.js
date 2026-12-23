@@ -1,0 +1,87 @@
+"use strict";
+
+(() => {
+    function attach() {
+        const panel = document.querySelector("#snapref-character");
+        if (!panel) return;
+        observer.disconnect();
+        if (panel.dataset.helpReady) return;
+        panel.dataset.helpReady = "true";
+
+        const help = {
+            Character: [
+                "Controls how strongly the portrait guides the face, hair and outfit. Start at 1. Try 0.5 if the pose sticks too closely to the portrait.",
+                "At 1, only the positive prompt gets character guidance. Lower values also guide the negative branch, which can loosen the likeness when CFG is above 1."
+            ],
+            Style: [
+                "Controls how strongly the example guides lines, shading and color. Lower it if the example’s costume or facial features creep in.",
+                "At 1, only the positive prompt gets style guidance. Lower values also guide the negative branch, which can soften the style effect when CFG is above 1."
+            ],
+            "Character + Style": [
+                "Raise this to recover hair, facial features or clothing from the left reference. Lower it to give the style and pose more room. Zero ignores the character images.",
+                "Shared by both references. At 1, only the positive prompt gets guidance. Lower values can loosen both matches under CFG. Use the strength sliders to change their balance.",
+                "Raise this to borrow more linework, shading and color from the right reference. Lower it if the outfit changes. Zero ignores the style images."
+            ]
+        };
+        const guide = document.createElement("details");
+        guide.className = "sr-balance";
+        guide.innerHTML = '<summary>Balancing character and style</summary>' +
+            '<p>Start at <b>0.5 Character / 0.85 Style</b>. If the face or outfit drifts, raise Character first. If the reference still changes the costume, lower Style or try Identity focused (1 / 0.35).</p>' +
+            '<p>For more of the target finish, raise Style in small steps. Keep Fidelity at 1 and reuse the same seed while comparing. The strengths are independent and can add up to more than 1.</p>';
+        const tip = document.createElement("div");
+        tip.id = "sr-tooltip";
+        tip.setAttribute("role", "tooltip");
+        tip.hidden = true;
+        document.body.append(tip);
+        let active;
+        function close() {
+            active?.removeAttribute("aria-describedby");
+            active = null;
+            tip.hidden = true;
+        }
+        function show(button) {
+            close();
+            active = button;
+            tip.textContent = button.dataset.help;
+            tip.hidden = false;
+            button.setAttribute("aria-describedby", tip.id);
+            const r = button.getBoundingClientRect();
+            tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left - tip.offsetWidth / 2)) + "px";
+            tip.style.top = (r.top > tip.offsetHeight + 12 ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + "px";
+        }
+        function refresh() {
+            const mode = panel.querySelector("#sr-mode input:checked")?.value;
+            const hint = panel.querySelector("#sr-guidance");
+            if (!hint || !help[mode]) return;
+            if (!guide.isConnected) hint.after(guide);
+            guide.hidden = mode !== "Character + Style";
+            ["strength", "fidelity", "style-strength"].forEach((id, index) => {
+                const label = panel.querySelector("#sr-" + id + " .head label");
+                if (!label) return;
+                let button = label.parentElement.querySelector(".sr-info");
+                if (!button) {
+                    button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "sr-info";
+                    button.textContent = "ⓘ";
+                    button.onfocus = button.onmouseenter = button.onclick = () => show(button);
+                    button.onblur = button.onmouseleave = close;
+                    label.after(button);
+                }
+                button.dataset.help = help[mode][index] || "";
+                button.setAttribute("aria-label", "About " + label.textContent.trim());
+            });
+        }
+        panel.addEventListener("change", e => {
+            if (e.target.closest("#sr-mode")) { close(); refresh(); }
+        });
+        document.addEventListener("keydown", e => { if (active && e.key === "Escape") close(); });
+        window.addEventListener("scroll", close, true);
+        window.addEventListener("resize", close);
+        new MutationObserver(refresh).observe(panel, {childList: true, subtree: true});
+        refresh();
+    }
+    const observer = new MutationObserver(attach);
+    observer.observe(document.documentElement, {childList: true, subtree: true});
+    attach();
+})();

@@ -143,8 +143,7 @@ class Script(scripts.Script):
                     style_strength = gr.Slider(0, 2, value=BLEND[2], step=.05, label="Style strength",
                                                elem_id="sr-style-strength")
             with gr.Row():
-                fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity",
-                                     info="Shared across active references.", elem_id="sr-fidelity")
+                fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity", elem_id="sr-fidelity")
                 with gr.Column(min_width=155):
                     soft = gr.Button("More freedom", size="sm")
                     identity = gr.Button("Identity focused", visible=False, size="sm", elem_id="sr-identity")

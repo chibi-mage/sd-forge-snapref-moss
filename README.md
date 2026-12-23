@@ -1,6 +1,6 @@
 # SnapRef MOSS for Forge Neo
 
-Guide identity, rendering style or both with one to four reference images in MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled.
+Guide identity, rendering style or both with one to four reference images in MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled. Hover, tap or focus the ⓘ beside a slider for mode-specific guidance. In Character + Style, expand **Balancing character and style** to tune one strength at a time.
 
 ## Install
 

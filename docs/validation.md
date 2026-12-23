@@ -85,3 +85,9 @@ We compared eight matched Forge and ComfyUI pairs with two character views and t
 Visual review favored Character 0.5 and Style 0.85 for combining identity and finish. Character 1.0 and Style 0.35 remains available as **Identity focused** for closer costume matches. Check closed eyes and strict profiles in both engines.
 
 A separate Forge browser test verified the new default with an older saved style strength of 0.35, the preset and reset buttons, and independent slider recall across modes.
+
+## Character strength and whole-image trials
+
+Four Forge comparisons used the same portrait, prompts, seeds and Fidelity 1 as the archived Character renders. With 0.8 the laugh was wider and the rear jacket simpler. At 1.0 more uniform details survived in the smiling and surprised views. Neither achieved a strict profile. Keep 1.0 as the default pending broader review. Try 0.8 for expressions.
+
+The installed ComfyUI Advanced node worked with a VAE-encoded whole image in place of the empty latent. Four renders compared Style off and on at denoise 0.45 and 0.75 with a separate style reference, strength 1, fidelity 1 and seed 197162. The higher denoise showed the clearer finish change. This verifies the ComfyUI path only. Whole-image Style is the next Forge priority.
