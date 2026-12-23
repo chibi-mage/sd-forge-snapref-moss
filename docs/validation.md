@@ -67,7 +67,7 @@ Four fresh ComfyUI pairs tested a cross-subject reference without LoRAs. Three a
 
 The cold Forge render took 105.5 seconds with low VRAM warnings. Subsequent active requests took 14.2–19.1 seconds. These are local observations with no guarantee for other hardware or concurrent workloads.
 
-Confirmed exact decoded RGB matches for disabled Style with an image loaded, zero strength against a plain baseline, and the four-argument legacy Character request against its archived render. Browser checks covered changing mode, switching Enable off and on, keeping the primary image and clearing extra references. Combined guidance remains out of scope.
+Confirmed exact decoded RGB matches for disabled Style with an image loaded, zero strength against a plain baseline, and the four-argument legacy Character request against its archived render. Browser checks covered changing mode, switching Enable off and on, keeping the primary image and clearing extra references. The subsequent combined-mode trials are documented below.
 
 ## Separate Character + Style references
 
@@ -105,4 +105,15 @@ With an uploaded reference, disabled and zero-strength runs omitted adapter meta
 
 Compared 12 two-person Forge renders to archived ComfyUI Advanced outputs across two seeds. Replayed the original prompts, input order and references with the v4 multi-person weights, 1152 × 832, 28 Euler Simple steps, CFG 4, SLG 22, Fidelity 1 and no LoRAs. Character strength was 1 or 0.75. Five cases also used a shared style example at 0.85. The median per-pair RGB MAE was 13.45/255 (range 6.88–31.66). The largest difference involved framing and costume details in a styled portrait. The facing directions were more reliable with explicit opposing profiles than with three-quarter conversation prompts. Visual agreement does not imply exact parity.
 
-Browser checks covered missing portraits, the two-person preset, optional style, four-slot limit, clearing extra portraits, mode changes, reset, disable and the existing img2img controls. The three- and four-person controls were exercised in the browser only. Image quality for more than two people has not been validated.
+Browser checks covered missing portraits, the two-person preset, optional style, four-slot limit, clearing extra portraits, mode changes, reset, disable and the existing img2img controls. The follow-up below covers three- and four-person renders.
+
+
+### Three and four distinct people
+
+Eight matched pairs (16 renders) across seeds 197162 and 8701426 used MOSS Base, v4 FP8, 1344 × 768, Euler Simple, 28 steps, CFG 4, SLG 22, Character 1, Fidelity 1 and no LoRAs. Reference order stayed fixed within each group. Prompts specified left-to-right placement. Every frame contained the requested people in the requested order.
+
+- Three portraits. Reversing the outer positions worked. Adding shared Style 0.85 on the second seed brought framing and lighting closer between engines. Both styled outputs gave the elf faint freckles. The tall central figure’s topknot was frequently clipped.
+- Four portraits. All slots went to identity. The wider framing improved headroom in some shots. A reversed lineup gave the human warrior pointed ears in both engines. Forge repeated this on another seed with the original order. Clothing and framing also varied.
+- Median per-pair RGB MAE was 17.49/255 (range 9.31–39.89). The reversed quartet scored 9.42 despite the shared ear error. Check each person against their portrait independently of engine agreement.
+
+This small sample tests group portraits. It does not establish a bleed rate or a reliable relationship between cast size and error frequency.

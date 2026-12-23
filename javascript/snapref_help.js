@@ -49,14 +49,25 @@
             tip.hidden = false;
             button.setAttribute("aria-describedby", tip.id);
             const r = button.getBoundingClientRect();
-            tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left - tip.offsetWidth / 2)) + "px";
+            tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + (r.width - tip.offsetWidth) / 2)) + "px";
             tip.style.top = (r.top > tip.offsetHeight + 12 ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + "px";
         }
+        const bleed = document.createElement("button");
+        bleed.type = "button";
+        bleed.id = "sr-bleed";
+        bleed.className = "sr-info";
+        bleed.textContent = "ⓘ Character bleed";
+        bleed.dataset.help = "Traits can cross between people even when everyone stands in the right place. Describe each person’s position and distinctive features. Check ears, freckles, hair and clothing at full size. If traits cross over, try a different seed or lineup.";
+        bleed.onfocus = bleed.onmouseenter = bleed.onclick = () => show(bleed);
+        bleed.onblur = bleed.onmouseleave = close;
+
         function refresh() {
             const mode = restyle ? "Style" : panel.querySelector("#sr-mode input:checked")?.value;
             const hint = panel.querySelector("#sr-guidance");
             if (!help[mode]) return;
             if (hint && !guide.isConnected) hint.after(guide);
+            if (hint && !bleed.isConnected) hint.after(bleed);
+            bleed.hidden = mode !== "Multiple Characters";
             guide.hidden = mode !== "Character + Style";
             ["strength", "fidelity", "style-strength", "shared-strength"].forEach((id, index) => {
                 const label = panel.querySelector((restyle ? "#sri-" : "#sr-") + id + " .head label");

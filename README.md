@@ -31,6 +31,7 @@ Open **Additional references** to add up to three more images in a single mode, 
 Select **txt2img → SnapRef MOSS → Multiple Characters**. Upload a different person in each of the first two slots. Use **More characters** for up to two more. For several views of one person use Character mode instead. The first portrait is shared with the other modes. Extra portraits and the shared style belong only to this mode.
 
 - Start at Character 1 and Fidelity 1. Describe each person’s position, hair and costume in the prompt. Upload order does not assign screen positions.
+- **Character bleed** can occur even when the lineup is correct. Inspect faces, ears, hair, accessories and clothing at full size. Describe each person’s position and distinctive traits together. If a trait transfers, try a different seed or lineup. The ⓘ Character bleed tooltip summarizes these checks.
 - **Conversation** sets Character 0.75, Fidelity 1 and shared style strength 0.85. For eye contact try “two opposing profiles, pilot on the left facing right, knight on the right facing left, their eyes meet.” Keep distinct visual cues for each person.
 - An optional **Shared style** image guides the entire scene. Leave it empty or set its strength to zero to skip style. The four-image budget allows three people plus one style or four people alone. Extra portraits stay active when collapsed.
 - **Reset sliders** restores 1 / 1 / 0.85 and keeps images loaded. Character strength zero bypasses this mode entirely.

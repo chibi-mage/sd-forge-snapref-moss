@@ -31,3 +31,12 @@
 :is(#snapref-character,#snapref-restyle) .sr-balance {padding:6px 10px; background:rgba(40,162,153,.08);border-radius:6px;font-size:13px}
 :is(#snapref-character,#snapref-restyle) .sr-balance summary {cursor:pointer;font-weight:600}
 :is(#snapref-character,#snapref-restyle) .sr-balance p {margin:6px 0;line-height:1.5}
+
+#snapref-character #sr-bleed {
+  font: 600 13px/22px system-ui;
+  color: var(--body-text-color);
+  border: 1px solid rgba(40,162,153,.48);
+  padding: 2px 9px;
+  align-self: flex-start;
+}
+#snapref-character #sr-bleed[hidden] {display:none}
