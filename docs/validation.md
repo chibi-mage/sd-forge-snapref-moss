@@ -150,3 +150,23 @@ MOSS Base → WAI Illustrious SDXL v17 → MOSS Base completed without restartin
 All four Multiple Characters replays matched their archived Forge images pixel for pixel. Device peaks were 15,168 MiB for two portraits at 1152 × 832, then 14,957 MiB for three portraits, 14,536 MiB for three plus shared Style 0.85, and 14,507 MiB for four portraits at 1344 × 768. Prompts, seeds and memory residency varied across cases. These runs check reproducibility and do not isolate the cost of adding another character.
 
 Across the session, 28 valid renders finished with no out-of-memory errors. The wrong-model probe was the only intentional rejection. A short single-GPU run cannot rule out long-session memory growth.
+
+## 100 consecutive generations
+
+At commit 2839a6c, one Forge Neo 2.31 API process ran ten identical cycles without restarts, manual cache clearing or request retries. The RTX 4080 and MOSS settings were the same as in the compatibility test. Each cycle included plain MOSS, one through four views of the same character, Character and Style separately with the three-LoRA stack, two people, three people with shared Style and four people. The same archived seeds, references, resolutions and prompts were reused each cycle.
+
+All 100 saved PNGs matched their archived controls pixel for pixel in RGB. Forge reported zero CUDA allocation retries and zero out-of-memory events. The sequence took 40 min 37 s including measurement pauses.
+
+| Memory in MiB | Median of runs 11–40 | Median of runs 71–100 |
+| --- | ---: | ---: |
+| PyTorch allocated | 5,387 | 5,395 |
+| PyTorch reserved | 5,632 | 5,552 |
+| Forge dedicated GPU | 5,912 | 5,832 |
+| Forge shared GPU | 84 | 84 |
+| Forge private bytes | 24,481 | 24,460 |
+| Forge working set | 11,025 | 10,679 |
+| Device peak per request | 14,188 | 14,162 |
+
+The first cycle included cold loads. Each comparison window covers three complete warm cycles. Forge CUDA statistics and Windows process counters were sampled about one second after each response. NVML measured peak use across the whole GPU at roughly 100 ms intervals during each request. The highest sample was 15,836 of 16,376 MiB on the first four-view request. Keep batch size one on this card.
+
+**No sustained memory growth was observed.** Across cycles 2–10, median PyTorch allocations ranged from 5,376 to 5,403 MiB. At the identical four-person endpoint, allocation fell from 5,392 MiB at generation 20 to 5,371 MiB at generation 100. It remained at 5,371 MiB after a minute idle, with 5,784 MiB of dedicated GPU memory still in use by Forge. This test covers a fixed set of repeated inputs on one GPU. It cannot rule out growth with unique references, other extensions, longer sessions or different hardware.
