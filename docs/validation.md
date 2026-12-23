@@ -44,3 +44,17 @@ The browser test covered portrait upload, status, preset, reset and disable. API
     python tools/check_controls.py before.png enabled.png after.png zero.png swapped.png lower_fidelity.png
 
 The disabled and zero-strength images matched the prior plain baseline exactly, including after interruption. A missing portrait failed explicitly. Switching model families and interactions with additional block replacement extensions remain unverified.
+
+## Multiple views of one character
+
+Tested the same environment with two seeds, six held-out shots and eight matched pairs. Each run used the first two, three or four views from a fixed ordered list. The original portrait was followed by a three-quarter smile, a rear turn and a laugh from the preceding single-reference study. All outputs used the same settings as the single-view test. ComfyUI Advanced used Character mode with multi_character false, background kept and all weights at 1.
+
+| Views | Pairs | Median pair RGB error / 255 | Forge seconds per request |
+|---|---:|---:|---|
+| 2 | 4 | 7.01 | 60.50 cold, 15.59, 21.14, 18.37 |
+| 3 | 2 | 10.19 | 30.36, 24.68 |
+| 4 | 2 | 19.96 | 25.69, 19.01 |
+
+These are observations on different prompts and a small sample. The cache alone used about 2, 3 and 4 GiB respectively in ComfyUI. Both engines recovered missing hair and costume details with two views. Both missed strict profile. One closed-eye expression worked only in Forge with three views. Pixel equality between engines is not a release criterion.
+
+Browser checks covered adding each view, counts from one through four, clearing just the extra views and resetting sliders. A four-argument legacy request reproduced its archived single image exactly. Moving the second image to slot four with two empty slots also preserved every RGB value. Repeat these checks after changes to the reference encoder or argument order.

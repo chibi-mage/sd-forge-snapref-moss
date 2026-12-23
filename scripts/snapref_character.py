@@ -29,7 +29,7 @@ def picture(value):
     return rgb
 
 
-def panel_status(enabled, image, strength):
+def panel_status(enabled, image, strength, *extras):
     if not WEIGHTS.is_file():
         return "Adapter missing · Add snapref_moss_v4_fp8.safetensors to models/snapref_moss."
     if not enabled or not strength:
@@ -37,7 +37,9 @@ def panel_status(enabled, image, strength):
     if image is None:
         return "Add a reference before generating."
     w, h = imaging.ref_size(*image.size)
-    return f"Ready · {w} × {h} reference · background kept"
+    count = 1 + sum(x is not None for x in extras)
+    label = "view" if count == 1 else "views"
+    return f"Ready · {count} {label} · portrait {w} × {h} · background kept"
 
 
 def fail(message):
@@ -86,15 +88,27 @@ class Script(scripts.Script):
                     with gr.Row():
                         soft = gr.Button("More freedom", size="sm", min_width=94)
                         reset = gr.Button("Reset sliders", size="sm", min_width=94)
+            with gr.Accordion("Additional views · same character", open=False, elem_id="sr-views"):
+                gr.Markdown("Add up to three angles of the same person. Use a consistent outfit and one person per image.")
+                with gr.Row():
+                    extras = [
+                        gr.Image(label=f"View {i}", type="pil", image_mode="RGBA", format="png",
+                                 sources=["upload", "clipboard"], height=175, min_width=150,
+                                 elem_id=f"sr-view-{i}")
+                        for i in range(2, 5)
+                    ]
+                clear = gr.Button("Clear extra views", size="sm")
+                clear.click(lambda: (None, None, None), outputs=extras, queue=False)
             status = gr.Markdown(panel_status(False, None, 1), elem_id="sr-status")
-            gr.HTML('<div class="sr-help">Use one clear portrait. Describe the new pose, expression and visible outfit in your prompt. Transparency is filled with white.</div>')
+            gr.HTML('<div class="sr-help">Start with a clear portrait. Describe the new pose, expression and visible outfit in your prompt. Transparency is filled with white.</div>')
             soft.click(lambda: (.5, 1.), outputs=[strength, fidelity], queue=False)
             reset.click(lambda: (1., 1.), outputs=[strength, fidelity], queue=False)
-            for component in (enabled, image, strength):
-                component.change(panel_status, [enabled, image, strength], status, queue=False)
-        return [enabled, image, strength, fidelity]
+            for component in (enabled, image, strength, *extras):
+                component.change(panel_status, [enabled, image, strength, *extras], status, queue=False)
+        return [enabled, image, strength, fidelity, *extras]
 
-    def process_before_every_sampling(self, p, enabled=False, image=None, strength=1., fidelity=1., **kwargs):
+    def process_before_every_sampling(self, p, enabled=False, image=None, strength=1., fidelity=1.,
+                                      view2=None, view3=None, view4=None, **kwargs):
         if not enabled or strength == 0:
             return
         objects = p.sd_model.forge_objects
@@ -112,16 +126,27 @@ class Script(scripts.Script):
                 raise ValueError("Strength must be 0–2 and fidelity 0–1.")
             if not WEIGHTS.is_file():
                 raise ValueError(panel_status(False, None, 1))
-            rgb = picture(image)
-            latent = engine.prepare(objects.vae, rgb)
-            state = engine.Session(latent, WEIGHTS, strength, fidelity)
+            latents, digests, grids = [], [], []
+            for i, value in enumerate((image, view2, view3, view4)):
+                if i and value is None:
+                    continue
+                rgb = picture(value)
+                digest = hashlib.sha256(str(rgb.size).encode() + rgb.tobytes()).hexdigest()
+                latent = engine.prepare(objects.vae, rgb)
+                latents.append(latent)
+                digests.append(digest[:16])
+                grids.append(f"{latent.shape[-1]}x{latent.shape[-2]}")
+            if len(latents) > 1:
+                # Reserve space for each additional KV bank and positional cache.
+                extra = sum(z.shape[-2] * z.shape[-1] for z in latents[1:])
+                unet.add_extra_preserved_memory_during_sampling(extra * 640 * 1024)
+            state = engine.Session(latents, WEIGHTS, strength, fidelity)
             p.snapref_session = state
             unet.set_model_unet_function_wrapper(bind(dm, state, previous))
-            digest = hashlib.sha256(str(rgb.size).encode() + rgb.tobytes()).hexdigest()
             p.extra_generation_params.update({
                 "SnapRef": "Character v4 FP8", "SnapRef strength": strength,
-                "SnapRef fidelity": fidelity, "SnapRef reference": digest[:16],
-                "SnapRef grid": f"{latent.shape[-1]}x{latent.shape[-2]}",
+                "SnapRef fidelity": fidelity, "SnapRef reference": "+".join(digests),
+                "SnapRef grid": "+".join(grids), "SnapRef views": len(latents),
                 "SnapRef background": "keep",
             })
         except Exception as exc:

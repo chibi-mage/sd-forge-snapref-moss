@@ -1,4 +1,4 @@
-"""One MOSS reference per Forge sampling request. No global model patches."""
+"""Up to four views of one character per Forge request. No global model patches."""
 from functools import partial
 import logging
 
@@ -59,7 +59,7 @@ def prepare(vae, picture):
     return latent.cpu()
 
 
-def encode(dm, latent, weights, device, dtype, strength, fidelity):
+def encode(dm, latents, weights, device, dtype, strength, fidelity):
     # Equivalent to Forge's preprocess_refs with the adapter's read deltas
     # and time-embedding role. Keep all changes local to the reference pass.
     ad = adapter.load(str(weights)).character
@@ -70,16 +70,30 @@ def encode(dm, latent, weights, device, dtype, strength, fidelity):
     finally:
         ad.release()
     enc = rt._Encode(bank, ForgeOps)
-    x = dm.video_embedder(latent.to(device, dtype).flatten(2).transpose(1, 2))
-    pe = dm.rope(0, 0, 0, device, [latent.shape[-2:]])
-    vec = dm.time_embedding(moss.timestep_embedding(torch.zeros(1, device=device), 256).to(x.dtype))
-    if role is not None:
-        vec = vec + role.to(vec)
-    mod = dm.shared_block_modulation(vec).unflatten(-1, (6, -1)).unsqueeze(2).unbind(1)
-    kv = x.new_empty((1, len(dm.layers), 2, x.shape[1], x.shape[2]))
-    for i, block in enumerate(dm.layers):
-        x = rt._encode_forward(Layer(block, i), enc, x, mod, pe, {}, None, None, kv[:, i], None)
-    cache = rt.RefCache(kv, [x.shape[1]], ad.heads, [ad.dim // ad.heads // 4] * 4)
+    step = ad.meta.get("ref_rope_step", 0)
+    if step not in (0, 1):
+        raise ValueError("Unsupported SnapRef reference position step.")
+    sizes = [z.shape[-2] * z.shape[-1] for z in latents]
+    # Encode each portrait independently. Write into one allocation so that
+    # concatenation does not temporarily double the memory of four KV banks.
+    kv = None
+    start = 0
+    for j, latent in enumerate(latents):
+        x = dm.video_embedder(latent.to(device, dtype).flatten(2).transpose(1, 2))
+        offset = step * j
+        shapes = [(1, 1)] * offset + [tuple(latent.shape[-2:])]
+        pe = dm.rope(0, 0, 0, device, shapes)[:, offset:].contiguous()
+        if kv is None:
+            kv = x.new_empty((1, len(dm.layers), 2, sum(sizes), x.shape[2]))
+            vec = dm.time_embedding(moss.timestep_embedding(torch.zeros(1, device=device), 256).to(x.dtype))
+            if role is not None:
+                vec = vec + role.to(vec)
+            mod = dm.shared_block_modulation(vec).unflatten(-1, (6, -1)).unsqueeze(2).unbind(1)
+        part = kv.narrow(3, start, sizes[j])
+        for i, block in enumerate(dm.layers):
+            x = rt._encode_forward(Layer(block, i), enc, x, mod, pe, {}, None, None, part[:, i], None)
+        start += sizes[j]
+    cache = rt.RefCache(kv, sizes, ad.heads, [ad.dim // ad.heads // 4] * 4)
     log.info("SnapRef encoded %d keys", cache.total)
     return rt._Run(ForgeOps, cache, draw, ad.lam.to(device) * strength, None, 0, 1 - fidelity)
 
@@ -96,8 +110,8 @@ def read_block(layer, run, args, extra):
 
 
 class Session:
-    def __init__(self, latent, weights, strength, fidelity):
-        self.latent = latent
+    def __init__(self, latents, weights, strength, fidelity):
+        self.latents = latents
         self.params = (weights, strength, fidelity)
         self.run = None
         self.reads = 0
@@ -122,7 +136,7 @@ class Session:
         run = self.run
         if run is None:
             path, strength, fidelity = self.params
-            self.run = run = encode(dm, self.latent, path, args["input"].device,
+            self.run = run = encode(dm, self.latents, path, args["input"].device,
                                     fn.__self__.computation_dtype, strength, fidelity)
         run.hw = args["input"].shape[-2] * args["input"].shape[-1]
         run.cache.rotate_to(c["c_crossattn"].shape[1])

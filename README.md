@@ -1,6 +1,6 @@
 # SnapRef Character for Forge Neo
 
-Add one character portrait to MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled.
+Add one to four views of the same character to MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled.
 
 ## Install
 
@@ -10,12 +10,14 @@ Add one character portrait to MOSS Image Base txt2img. Tested on Forge Neo 2900d
 
 ## Use
 
-Open **txt2img → SnapRef Character**, check **Use character reference**, and drop or paste one clear portrait. Keep the character large in the crop. The background stays visible to the adapter and transparency becomes white. The status line shows the fitted dimensions.
+Open **txt2img → SnapRef Character**, check **Use character reference**, and drop or paste one clear portrait. Keep the character large in the crop. The background stays visible to the adapter and transparency becomes white. The status line shows the total view count and fitted portrait dimensions.
+
+Open **Additional views · same character** to add up to three more images. Try a complementary angle first. Use the same costume and avoid duplicates. Each view is encoded independently at its own fitted size, with equal weight per key. Each extra full-size view adds about 1 GiB of KV data plus working memory. **Clear extra views** preserves the first portrait. Collapsing the section leaves its images active.
 
 - Start with both sliders at 1. Describe the visible outfit, hair, expression and camera angle.
 - **More freedom** sets strength to 0.5 and fidelity to 1. Try this if the portrait dominates the pose. It can also weaken costume and hair details.
 - **Fidelity** controls how selectively the reference guides the positive branch under CFG. Lower it for a looser match. **Reset sliders** restores both defaults.
-- Uncheck the box or set strength to zero for plain generation. Output metadata records the active settings, reference grid and a short RGB digest. Supply the image again to reproduce a run.
+- Uncheck the box or set strength to zero for plain generation. Output metadata records the active settings, view count, grids and short RGB digests in slot order. Supply the same images again to reproduce a run.
 
 ## API
 
@@ -25,7 +27,7 @@ Add the following to an ordinary Forge txt2img request. Replace the placeholder 
       "SnapRef Character": {"args": [true, "<base64 PNG>", 1.0, 1.0]}
     }
 
-Use one image per job for comparisons. Avoid other block replacements and native reference conditioning. Style, multiple references, masking and img2img are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
+Append up to three more base64 images after fidelity. For example, [true, "portrait", 1, 1, "three-quarter", "back", null] uses three images once the placeholders are replaced. The first portrait is required when active. Empty extra slots are skipped. In ComfyUI Advanced use Character with separate characters off and equal weights. Use one output per job for comparisons. Avoid other block replacements and native reference conditioning. Style, separate characters, per-view weights, masking and img2img are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
 
 ## Attribution
 
