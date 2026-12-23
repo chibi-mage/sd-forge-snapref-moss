@@ -30,6 +30,10 @@ def picture(value):
 
 
 MIX = "Character + Style"
+# Slider order is primary strength, fidelity, style strength.
+BLEND = (.5, 1., .85)
+IDENTITY = (1., 1., .35)
+SINGLE = (1., 1., BLEND[2])
 
 
 def guidance(mode):
@@ -49,7 +53,7 @@ def sources(mode, image, strength, extras, style_image, style_strength, char_ext
     return [(mode, strength, (image, *extras))]
 
 
-def panel_status(enabled, image, strength, mode="Character", style_image=None, style_strength=.35,
+def panel_status(enabled, image, strength, mode="Character", style_image=None, style_strength=BLEND[2],
                  char_extra=None, style_extra=None, *extras):
     if not enabled:
         return "Off · References ignored"
@@ -73,11 +77,22 @@ def panel_status(enabled, image, strength, mode="Character", style_image=None, s
     return "Ready · " + " · ".join(parts)
 
 
-def switch_mode(mode):
+def defaults(mode):
+    return BLEND if mode == MIX else SINGLE
+
+
+def switch_mode(mode, previous, strength, fidelity, style_strength):
+    # Forge can restore an old Style strength from ui-config.json. Initialize
+    # combined mode independently and retain manual changes in this session.
+    last, saved = previous
+    saved = {**saved, last: (strength, fidelity, style_strength)}
+    primary, shared, style = saved.get(mode, defaults(mode))
     mix = mode == MIX
     return (guidance(mode), gr.update(visible=mix), gr.update(visible=not mix),
             gr.update(visible=mix), gr.update(label="Character reference" if mix else "Primary reference"),
-            gr.update(label="Character strength" if mix else "Strength"))
+            gr.update(label="Character strength" if mix else "Strength", value=primary),
+            shared, style, gr.update(visible=mix), gr.update(visible=not mix),
+            gr.update(value="Reset to blend" if mix else "Reset sliders"), (mode, saved))
 
 
 def fail(message):
@@ -125,13 +140,14 @@ class Script(scripts.Script):
                     strength = gr.Slider(0, 2, value=1, step=.05, label="Strength", elem_id="sr-strength")
                 with gr.Column(min_width=190, visible=False) as style_column:
                     style_image = slot("Style reference", "sr-style")
-                    style_strength = gr.Slider(0, 2, value=.35, step=.05, label="Style strength",
+                    style_strength = gr.Slider(0, 2, value=BLEND[2], step=.05, label="Style strength",
                                                elem_id="sr-style-strength")
             with gr.Row():
                 fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity",
                                      info="Shared across active references.", elem_id="sr-fidelity")
                 with gr.Column(min_width=155):
                     soft = gr.Button("More freedom", size="sm")
+                    identity = gr.Button("Identity focused", visible=False, size="sm", elem_id="sr-identity")
                     reset = gr.Button("Reset sliders", size="sm")
             with gr.Column(visible=False) as mixed_views:
                 with gr.Accordion("Additional references · one per role", open=False):
@@ -148,19 +164,26 @@ class Script(scripts.Script):
                 clear.click(lambda: (None, None, None), outputs=extras, queue=False)
             status = gr.Markdown(panel_status(False, None, 1), elem_id="sr-status")
             gr.HTML('<div class="sr-help">The primary image stays loaded across modes. Transparent areas become white.</div>')
-            mode.change(switch_mode, mode, [hint, style_column, single_views, mixed_views, image, strength], queue=False)
+            previous = gr.State(("Character", {}))
+            sliders = [strength, fidelity, style_strength]
+            mode.change(switch_mode, [mode, previous, *sliders],
+                        [hint, style_column, single_views, mixed_views, image, *sliders,
+                         identity, soft, reset, previous], queue=False)
+            identity.click(lambda: IDENTITY, outputs=sliders, queue=False)
             soft.click(lambda: (.5, 1.), outputs=[strength, fidelity], queue=False)
-            reset.click(lambda: (1., 1., .35), outputs=[strength, fidelity, style_strength], queue=False)
+            reset.click(defaults, inputs=mode, outputs=sliders, queue=False)
             inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras]
             for component in inputs:
                 component.change(panel_status, inputs, status, queue=False)
         return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra]
 
-    def process_before_every_sampling(self, p, enabled=False, image=None, strength=1., fidelity=1.,
+    def process_before_every_sampling(self, p, enabled=False, image=None, strength=None, fidelity=1.,
                                       view2=None, view3=None, view4=None, mode="Character", style_image=None,
-                                      style_strength=.35, char_extra=None, style_extra=None, **kwargs):
+                                      style_strength=BLEND[2], char_extra=None, style_extra=None, **kwargs):
         if mode == "Mix":
             mode = MIX
+        if strength is None:
+            strength = defaults(mode)[0]
         if not enabled or (strength == 0 and (mode != MIX or style_strength == 0)):
             return
         objects = p.sd_model.forge_objects

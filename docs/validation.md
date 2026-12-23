@@ -77,3 +77,11 @@ Median per-image RGB mean absolute error was 12.25/255. Forge took 57.6 seconds 
 
 A Forge-only four-input smoke test completed in 26.5 seconds and recorded two active references per role. Browser checks covered the mode switch, separate upload slots, clearing optional examples, slider resets, retained inputs and disabling. A missing active style input failed with an actionable error.
 The combined requests at (1, 0), (0, 1) and (0, 0) exactly reproduced the decoded RGB of prior Character, Style and plain renders respectively. The legacy four-argument request also matched Character exactly.
+
+## Four-reference comparison and preset selection
+
+We compared eight matched Forge and ComfyUI pairs with two character views and two style examples. Four shots used both strength pairs, with the same seed across engines for each shot. The trials used seeds 8701426 and 197162, 768 x 1024, Euler Simple, 28 steps, CFG 4, shift 5 and no LoRAs.
+
+Visual review favored Character 0.5 and Style 0.85 for combining identity and finish. Character 1.0 and Style 0.35 remains available as **Identity focused** for closer costume matches. Check closed eyes and strict profiles in both engines.
+
+A separate Forge browser test verified the new default with an older saved style strength of 0.35, the preset and reset buttons, and independent slider recall across modes.
