@@ -1,32 +1,16 @@
 """Forge txt2img and img2img panels and request lifecycle for SnapRef MOSS."""
-import base64
 import hashlib
-import io
 from pathlib import Path
 import weakref
 
 import gradio as gr
-from PIL import Image, ImageOps
 from modules import scripts, shared
 from modules.paths_internal import models_path
 
 from snapref_moss.vendor import imaging
+from snapref_moss.validation import adapter_problem, check_size, picture
 
 WEIGHTS = Path(models_path) / "snapref_moss" / "snapref_moss_v4_fp8.safetensors"
-
-
-def picture(value):
-    if isinstance(value, str) and value:
-        data = value.split(",", 1)[1] if value.startswith("data:") else value
-        if len(data) > 32 * 1024 * 1024:
-            raise ValueError("Reference file is too large. Use a smaller PNG or JPEG.")
-        value = Image.open(io.BytesIO(base64.b64decode(data, validate=True)))
-    if not isinstance(value, Image.Image):
-        raise ValueError("Upload a reference image or disable SnapRef.")
-    if min(value.size) < 16 or max(value.size) > 8192 or value.width * value.height > 24000000:
-        raise ValueError("Choose an image between 16 and 8192 pixels per side, up to 24 MP.")
-    rgb, _ = imaging.to_rgb(ImageOps.exif_transpose(value))
-    return rgb
 
 
 MIX = "Character + Style"
@@ -65,7 +49,7 @@ def sources(mode, image, strength, extras, style_image, style_strength, char_ext
         return [("Character", strength, (image, char_extra)),
                 ("Style", style_strength, (style_image, style_extra))]
     if mode not in ("Character", "Style"):
-        raise ValueError("Choose Character, Style or Character + Style.")
+        raise ValueError("Choose Character, Style, Character + Style or Multiple Characters.")
     return [(mode, strength, (image, *extras))]
 
 
@@ -77,19 +61,24 @@ def panel_status(enabled, image, strength, mode="Character", style_image=None, s
         return "Off · References ignored"
     if not strength and (mode != MIX or not style_strength):
         return "Off · Strength is zero"
-    if not WEIGHTS.is_file():
-        return "Adapter missing · Add snapref_moss_v4_fp8.safetensors to models/snapref_moss."
+    problem = adapter_problem(WEIGHTS)
+    if problem:
+        return problem
+    try:
+        groups = sources(mode, image, strength, extras, style_image, style_strength,
+                         char_extra, style_extra, (person2, person3, person4), shared_image, shared_strength)
+        for _, gain, images in groups:
+            if gain:
+                for item in images:
+                    if item is not None:
+                        check_size(item)
+    except ValueError as exc:
+        return str(exc)
     if mode == MULTI:
-        try:
-            groups = sources(mode, image, strength, (), None, 0, None, None,
-                             (person2, person3, person4), shared_image, shared_strength)
-        except ValueError as exc:
-            return str(exc)
         finish = f"Shared style at {shared_strength:g}" if len(groups) == 2 else "Shared style off"
         return f"Ready · {len(groups[0][2])} characters at {strength:g} · {finish}"
     parts = []
-    for name, gain, images in sources(mode, image, strength, extras, style_image,
-                                      style_strength, char_extra, style_extra):
+    for name, gain, images in groups:
         if not gain:
             continue
         if images[0] is None:
@@ -124,9 +113,7 @@ def switch_mode(mode, previous, strength, fidelity, style_strength):
 
 
 def fail(message):
-    # Forge logs exceptions from script hooks and continues sampling. Fail
-    # inside the sampler instead, so an enabled job cannot silently bypass.
-    def raise_error(fn, args):
+    def raise_error(*args, **kwargs):
         raise RuntimeError("SnapRef MOSS: " + message)
     return raise_error
 
@@ -267,9 +254,6 @@ class Script(scripts.Script):
         if not enabled or (strength == 0 and (mode != MIX or style_strength == 0)):
             return
         objects = p.sd_model.forge_objects
-        unet = objects.unet.clone()
-        objects.unet = unet
-        previous = unet.model_options.get("model_function_wrapper")
         try:
             if self.is_img2img:
                 if getattr(p, "image_mask", None) is not None or getattr(p, "mask", None) is not None:
@@ -280,15 +264,16 @@ class Script(scripts.Script):
                              style_strength, char_extra, style_extra, (person2, person3, person4),
                              shared_image, shared_strength)
             from snapref_moss import engine
-            dm = unet.model.diffusion_model
+            dm = objects.unet.model.diffusion_model
             if not isinstance(dm, engine.moss.MOSSImage):
                 raise ValueError("Select MOSS Image Base before enabling SnapRef.")
             if getattr(p, "enable_hr", False):
                 raise ValueError("Disable Hires. fix for this single-pass version.")
             if not (all(0 <= gain <= 2 for _, gain, _ in groups) and 0 <= fidelity <= 1):
                 raise ValueError("Strength must be 0–2 and fidelity 0–1.")
-            if not WEIGHTS.is_file():
-                raise ValueError(panel_status(True, None, 1))
+            problem = adapter_problem(WEIGHTS)
+            if problem:
+                raise ValueError(problem)
             branches, digests, grids, roles = [], [], [], []
             for name, gain, images in groups:
                 if not gain:
@@ -311,11 +296,14 @@ class Script(scripts.Script):
             extra = sum(z.shape[-2] * z.shape[-1] for z in banks[1:])
             # Leave headroom for the full Style adapter and the second read.
             reserve = 2 * 1024**3 if "Style" in roles else 0
+            unet = objects.unet.clone()
+            previous = unet.model_options.get("model_function_wrapper")
             if reserve or extra:
                 unet.add_extra_preserved_memory_during_sampling(extra * 640 * 1024 + reserve)
             state = engine.Session(branches, WEIGHTS, fidelity)
             p.snapref_session = state
             unet.set_model_unet_function_wrapper(bind(dm, state, previous))
+            objects.unet = unet
             p.extra_generation_params.update({
                 "SnapRef": f"{mode} v4 FP8",
                 "SnapRef fidelity": fidelity, "SnapRef reference": "+".join(digests),
@@ -333,7 +321,17 @@ class Script(scripts.Script):
             else:
                 p.extra_generation_params["SnapRef strength"] = strength
         except Exception as exc:
-            unet.set_model_unet_function_wrapper(fail(str(exc)))
+            # Forge swallows exceptions from script hooks. Stop at the next
+            # call on this request's sampler, before loading a failed UNet
+            # clone into the GPU model manager. Never patch the sampler class.
+            reject = fail(str(exc))
+            method = "sample_img2img" if self.is_img2img else "sample"
+            try:
+                setattr(p.sampler, method, reject)
+            except (AttributeError, TypeError):
+                # Nonstandard read-only sampler. Keep the original fail-closed path.
+                objects.unet = objects.unet.clone()
+                objects.unet.set_model_unet_function_wrapper(reject)
 
     def postprocess_batch(self, p, *args, **kwargs):
         p.snapref_session = None

@@ -170,3 +170,33 @@ All 100 saved PNGs matched their archived controls pixel for pixel in RGB. Forge
 The first cycle included cold loads. Each comparison window covers three complete warm cycles. Forge CUDA statistics and Windows process counters were sampled about one second after each response. NVML measured peak use across the whole GPU at roughly 100 ms intervals during each request. The highest sample was 15,836 of 16,376 MiB on the first four-view request. Keep batch size one on this card.
 
 **No sustained memory growth was observed.** Across cycles 2–10, median PyTorch allocations ranged from 5,376 to 5,403 MiB. At the identical four-person endpoint, allocation fell from 5,392 MiB at generation 20 to 5,371 MiB at generation 100. It remained at 5,371 MiB after a minute idle, with 5,784 MiB of dedicated GPU memory still in use by Forge. This test covers a fixed set of repeated inputs on one GPU. It cannot rule out growth with unique references, other extensions, longer sessions or different hardware.
+
+## Clean extension installation and recovery
+
+Tests ran on Windows with Forge Neo 2.31 at 2900d594, its existing Python environment and the existing checkpoint, encoder and VAE directories. Each trial used an empty data directory, a private model root and SnapRef as the only third-party extension. The first checkout came directly from GitHub at 7f50610. Follow-up trials used clean checkouts with the fixes applied. This covers a fresh extension install on a working Forge setup. Installing Forge or CUDA from scratch is outside this test.
+
+### Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| Adapter missing | Put the v4 FP8 file in the folder shown in the panel. The active model root may differ from the Forge installation folder. |
+| Invalid or incomplete adapter | Finish the download, compare its SHA-256 with the digest at the top of this document and replace the file if necessary. Change a panel input to refresh the status or retry generation. |
+| Invalid reference encoding | For API calls, send the base64 image bytes or an image data URL. File paths are not accepted. |
+| Cannot open or decode an image | Re-export the image as PNG or JPEG. Use 16–8192 pixels per side and at most 24 megapixels. |
+| Incorrect checkpoint | Clear Enable for other checkpoints. For SnapRef, select MOSS Image Base with Qwen3.5 and Flux2 VAE. |
+| Missing inputs | Supply the primary reference for each active role. Multiple Characters requires the first two portraits. |
+| Incompatible pass | Turn off Hires. fix. For img2img use a whole image without a mask and set the MOSS reference method to Disable. |
+
+The validator checks the safetensors structure, adapter description and presence of the lam tensor key. A successful header check is cached by path, file identity, size and modification time. This does not verify every tensor or detect arbitrary changes to the payload. Use the published SHA-256 for integrity verification.
+
+Run the offline tests from the repository root with Forge’s Python interpreter using `python -m unittest discover -s tests -v`. The tests use temporary files and require no model weights.
+
+### Results
+
+Both txt2img and img2img registered on startup. The panel started disabled. In the browser, a missing adapter showed its configured folder. With weights installed, a 15-pixel-wide upload showed the size limit, replacing it with a valid portrait restored Ready, and disabling the panel ignored the loaded portrait.
+
+All 13 deliberate errors returned HTTP 500 with a SnapRef-specific explanation through the Forge API. The expected failures were missing and incomplete weights, malformed base64, non-image bytes, an undersized image, missing primary portrait, excessive strength, missing Style in combined mode, missing second character, Hires. fix, an Illustrious checkpoint, a mask and native ai-toolkit conditioning. Disabled and zero-strength requests ignored malformed reference data even when the adapter was absent. Both three-step bypass outputs matched the plain control.
+
+After replacing the incomplete adapter in the running process, the 28-step Character replay matched its archived RGB pixels. WAI Illustrious v17 with SnapRef disabled, Character after switching back to MOSS with a data URL, and whole-image Style at 0.45 denoising also matched their respective 28-step controls. No restart was needed between failures and successful retries.
+
+The original rejection path installed a failing wrapper on a cloned model. During the validation-only trial, Forge logged 33 KModel memory warnings. Rejecting invalid requests at the request-local sampler entry point instead produced zero such warnings across the final run. The count measures log entries, not leaked allocations. Forge still handles model selection and may load a checkpoint before a script can reject a request. The earlier 100-generation test predates this change.
