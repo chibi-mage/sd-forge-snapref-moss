@@ -32,3 +32,15 @@ Provide matching controls for one image, explicit background handling, strength 
 - Test off → on → off, changed references, cancellation, exceptions and switching to a different checkpoint family. Verify cleanup and unchanged disabled behavior via UI and API.
 
 Proceed to additional modes only after the Character comparison is reviewed. Preserve upstream notices and review redistribution terms before incorporating any upstream source.
+
+## Character trial on Forge Neo 2900d594
+
+The single-portrait build was exercised in a separate Forge data directory using the baseline environment. Twelve matched prompts and seeds were run with the adapter off and at strength 1, plus two profile repetitions at strength 0.5. Fidelity was 1, background kept. Across 14 enabled pairs the median of the per-image RGB mean absolute errors was 10.28/255. Across 12 disabled pairs it was 5.44/255. Human review is pending. Results are visually close with shared failures on strict profiles, expressions and reverse angles. Exact cross-engine equivalence is unproven.
+
+Warm enabled requests took a median 13.22 seconds on a 16 GB RTX 4080. The first request took 210 seconds under competing VRAM use. Avoid using that outlier to estimate cold start. No isolated peak VRAM or first conditioned tensor was measured.
+
+The browser test covered portrait upload, status, preset, reset and disable. API tests covered reference changes, fidelity 0.5, a missing portrait, zero strength, interruption at step 3 and subsequent plain generation. Run the following with six outputs using the same settings and seed.
+
+    python tools/check_controls.py before.png enabled.png after.png zero.png swapped.png lower_fidelity.png
+
+The disabled and zero-strength images matched the prior plain baseline exactly, including after interruption. A missing portrait failed explicitly. Switching model families and interactions with additional block replacement extensions remain unverified.

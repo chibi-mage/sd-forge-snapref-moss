@@ -1,0 +1,135 @@
+"""One MOSS reference per Forge sampling request. No global model patches."""
+from functools import partial
+import logging
+
+import torch
+
+from backend.args import dynamic_args
+from backend.nn import moss_image as moss
+from backend.operations_mixed_precision import INPUT_ACT_EAGER
+from .vendor import adapter, imaging, runtime as rt
+
+log = logging.getLogger(__name__)
+
+
+class ForgeOps:
+    @staticmethod
+    def modulate(x, norm, mod, i):
+        return moss.modulate(x, norm, mod, i, None)
+
+    @staticmethod
+    def residual(x, y, mod, i):
+        return moss.residual(x, y, mod, i, None)
+
+    @staticmethod
+    def attention(block, q, k, v, pe, options, ref_kv=None, kv_out=None, mask=None):
+        return moss.attention(q, k, v, block.q_norm, block.k_norm, pe,
+                              block.num_heads, options, ref_kv, kv_out)
+
+    @staticmethod
+    def norm_rope_q(block, q, pe):
+        q = q.view(*q.shape[:2], block.num_heads, -1)
+        scale, _, stream = moss.weights_manual_cast(block.q_norm, q)
+        with moss.main_stream_worker(scale, None, stream):
+            return moss.ck.rms_rope_split_half1(q, pe, scale, block.q_norm.eps)
+
+    situ = staticmethod(INPUT_ACT_EAGER["situ"])
+    linear_input_act = staticmethod(moss.linear_input_act)
+
+
+class Layer:
+    """Read-only layer view with a request-local index for the adapter."""
+    def __init__(self, layer, i):
+        self.layer = layer
+        self._srm_index = i
+
+    def __getattr__(self, name):
+        return getattr(self.layer, name)
+
+    def __call__(self, *args):
+        return self.layer(*args)
+
+
+def prepare(vae, picture):
+    ref, _ = imaging.fit_ref(picture)
+    raw = vae.encode(torch.from_numpy(imaging.pixels(ref))[None])
+    latent = vae.first_stage_model.process_in(raw)
+    if tuple(latent.shape) != (1, 128, ref.height // 16, ref.width // 16):
+        raise ValueError("Select the Flux2 VAE for MOSS Image Base.")
+    return latent.cpu()
+
+
+def encode(dm, latent, weights, device, dtype, strength, fidelity):
+    # Equivalent to Forge's preprocess_refs with the adapter's read deltas
+    # and time-embedding role. Keep all changes local to the reference pass.
+    ad = adapter.load(str(weights)).character
+    if ad is None or len(dm.layers) != ad.layers or dm.layers[0].num_heads != ad.heads:
+        raise ValueError("Expected a SnapRef v4 Character adapter and matching MOSS Base.")
+    try:
+        bank, draw, role = ad.on(device, dtype)
+    finally:
+        ad.release()
+    enc = rt._Encode(bank, ForgeOps)
+    x = dm.video_embedder(latent.to(device, dtype).flatten(2).transpose(1, 2))
+    pe = dm.rope(0, 0, 0, device, [latent.shape[-2:]])
+    vec = dm.time_embedding(moss.timestep_embedding(torch.zeros(1, device=device), 256).to(x.dtype))
+    if role is not None:
+        vec = vec + role.to(vec)
+    mod = dm.shared_block_modulation(vec).unflatten(-1, (6, -1)).unsqueeze(2).unbind(1)
+    kv = x.new_empty((1, len(dm.layers), 2, x.shape[1], x.shape[2]))
+    for i, block in enumerate(dm.layers):
+        x = rt._encode_forward(Layer(block, i), enc, x, mod, pe, {}, None, None, kv[:, i], None)
+    cache = rt.RefCache(kv, [x.shape[1]], ad.heads, [ad.dim // ad.heads // 4] * 4)
+    log.info("SnapRef encoded %d keys", cache.total)
+    return rt._Run(ForgeOps, cache, draw, ad.lam.to(device) * strength, None, 0, 1 - fidelity)
+
+
+def read_block(layer, run, args, extra):
+    opts = args["transformer_options"]
+    rows = run.rows(args["img"].shape[0], opts)
+    if rows is None:
+        return extra["original_block"](args)
+    if args["ref"] is not None or args["ref_kv"] is not None:
+        raise RuntimeError("Disable native reference conditioning before using SnapRef.")
+    out = rt._read_forward(layer, run, rows, args["img"], args["mod"], args["pe"], opts, None)
+    return {"img": out}
+
+
+class Session:
+    def __init__(self, latent, weights, strength, fidelity):
+        self.latent = latent
+        self.params = (weights, strength, fidelity)
+        self.run = None
+        self.reads = 0
+
+    def apply(self, dm, previous, fn, args):
+        def call(a):
+            if previous is not None:
+                return previous(fn, a)
+            return fn(a["input"], a["timestep"], **a["c"])
+
+        if self.params[2] == 1 and 0 not in args["cond_or_uncond"]:
+            return call(args)
+        if dynamic_args.get("ref_latents", []):
+            raise ValueError("Turn off MOSS native reference conditioning for SnapRef.")
+        c = dict(args["c"])
+        opts = dict(c["transformer_options"])
+        replacements = dict(opts.get("patches_replace", {}))
+        dit = dict(replacements.get("dit", {}))
+        # Preserve SLG's negative-branch skip, never replace another positive patch.
+        if 0 in args["cond_or_uncond"] and any(("single_block", i) in dit for i in range(len(dm.layers))):
+            raise RuntimeError("Another script is replacing MOSS blocks. Disable it before using SnapRef.")
+        run = self.run
+        if run is None:
+            path, strength, fidelity = self.params
+            self.run = run = encode(dm, self.latent, path, args["input"].device,
+                                    fn.__self__.computation_dtype, strength, fidelity)
+        run.hw = args["input"].shape[-2] * args["input"].shape[-1]
+        run.cache.rotate_to(c["c_crossattn"].shape[1])
+        for i, block in enumerate(dm.layers):
+            dit.setdefault(("single_block", i), partial(read_block, Layer(block, i), run))
+        replacements["dit"] = dit
+        opts["patches_replace"] = replacements
+        c["transformer_options"] = opts
+        self.reads += 1
+        return call(dict(args, c=c))

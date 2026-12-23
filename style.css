@@ -1,0 +1,15 @@
+#snapref-character .sr-tag {
+  display:block; text-align:right; color:var(--body-text-color-subdued);
+  font:600 11px/24px ui-monospace,monospace; letter-spacing:.08em;
+}
+#snapref-character #sr-image {border-radius:10px; overflow:hidden}
+#snapref-character #sr-status {
+  padding:8px 12px; border-radius:6px; border-inline-start:3px solid #269d97;
+  background:rgba(40,162,153,.10);
+}
+#snapref-character #sr-status p {margin:0;font-size:13px}
+#snapref-character .sr-help {color:var(--body-text-color-subdued);font-size:12px;line-height:1.5}
+#snapref-character:has(#sr-enable input:checked) > .label-wrap span:first-child::after {
+  content:"✓ Selected"; margin-inline-start:10px; font-size:11px;
+  padding:2px 8px; border-radius:20px; background:rgba(40,162,153,.18);
+}

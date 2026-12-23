@@ -1,24 +1,32 @@
-# SnapRef for Forge Neo
+# SnapRef Character for Forge Neo
 
-Planned reference-image conditioning for MOSS-Image Base in Stable Diffusion WebUI Forge Neo.
+Add one character portrait to MOSS Image Base txt2img. Tested on Forge Neo 2900d594. The panel starts disabled.
 
-**Status** — [Adapter-off baseline measured](docs/baseline.md) on two seeds. This repository has no runnable extension yet.
+## Install
 
-The first milestone is a single character reference in txt2img. The goal is to carry a character's face, hair and costume across new shots while keeping the prompt in control of pose and expression.
+1. Clone this repository into the Forge extensions directory as sd-forge-snapref-moss.
+2. Download [the v4 FP8 adapter](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/tree/05ca53f158e86d431da232d251ebda0e8f11b16b). Place snapref_moss_v4_fp8.safetensors under **models/snapref_moss** in the configured Forge model root. Verify the [SHA-256](docs/validation.md).
+3. Restart Forge. Select MOSS Image Base, the Qwen3.5 9B encoder and Flux2 VAE. Use a single pass with Hires. fix off. No ComfyUI process is required.
 
-## Scope
+## Use
 
-- Start disabled. Enable one local reference for MOSS-Image Base.
-- Support SnapRef v4 Character mode with adjustable strength and fidelity.
-- Match a pinned ComfyUI workflow before exposing controls in Forge or its API.
-- Keep reference images, model weights and generated outputs outside version control.
+Open **txt2img → SnapRef Character**, check **Use character reference**, and drop or paste one clear portrait. Keep the character large in the crop. The background stays visible to the adapter and transparency becomes white. The status line shows the fitted dimensions.
 
-Style transfer, multiple references and inpainting are separate follow-up decisions.
+- Start with both sliders at 1. Describe the visible outfit, hair, expression and camera angle.
+- **More freedom** sets strength to 0.5 and fidelity to 1. Try this if the portrait dominates the pose. It can also weaken costume and hair details.
+- **Fidelity** controls how selectively the reference guides the positive branch under CFG. Lower it for a looser match. **Reset sliders** restores both defaults.
+- Uncheck the box or set strength to zero for plain generation. Output metadata records the active settings, reference grid and a short RGB digest. Supply the image again to reproduce a run.
 
-## Development
+## API
 
-See the [implementation and validation plan](docs/validation.md). Use [the RGB comparison tool](tools/compare_rgb.py) to measure decoded output differences.
+Add the following to an ordinary Forge txt2img request. Replace the placeholder with base64 image data. Arguments are enable, image, strength (0–2) and fidelity (0–1).
 
-## Upstream
+    "alwayson_scripts": {
+      "SnapRef Character": {"args": [true, "<base64 PNG>", 1.0, 1.0]}
+    }
 
-[SnapRef-Moss-v4](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4) supplies the reference adapter and ComfyUI implementation. This is an independent integration project. No upstream code or weights are bundled. Check licensing and attribution before distributing a build.
+Use one image per job for comparisons. Avoid other block replacements and native reference conditioning. Style, multiple references, masking and img2img are outside this version. See [validation](docs/validation.md) and the [adapter-off baseline](docs/baseline.md).
+
+## Attribution
+
+This independent port uses [SnapRef-Moss-v4](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/tree/05ca53f158e86d431da232d251ebda0e8f11b16b) by 0ppxnhximxr, ComfyUI node 4.1.0. The vendor directory contains adapter.py, attn.py, imaging.py and lora.py from the upstream core, plus a reduced runtime.py adapted for Forge block calls and request lifetime. See the [Apache 2.0 license](snapref_moss/vendor/LICENSE). Model weights are separate.
