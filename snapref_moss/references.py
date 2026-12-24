@@ -20,10 +20,15 @@ class Card(NamedTuple):
 
 
 def resolve(mode, images, strength, style_strength, shared_strength, options=()):
-    """Options append eleven weights, four roles and a separate-people flag."""
+    """Options append eleven weights, four roles and a separate-people flag, then global strength."""
     defaults = (1.,) * len(SLOTS) + DEFAULT_ROLES + (False,)
     args = (*options, *defaults[len(options):])
     weights, roles, separate = args[:11], args[11:15], args[15]
+    scale = options[16] if len(options) > 16 else 1.
+    if type(scale) not in (int, float) or not 0 <= scale <= 2:
+        raise ValueError("Global strength must be between 0 and 2.")
+    if scale == 0:
+        return []
     if mode == ADV:
         layout = list(enumerate(roles))
     elif mode == MULTI:
@@ -68,7 +73,7 @@ def resolve(mode, images, strength, style_strength, shared_strength, options=())
                 raise ValueError(f"Add a {name.lower()} reference or set its strength to zero.")
         if name == "Character" and separate and len(selected) > 1:
             name = MULTI
-        groups.append((name, gain, selected))
+        groups.append((name, gain * scale, selected))
     if mode == ADV and not cards and not any(images[:4]):
         raise ValueError("Add at least one reference to Advanced Mix.")
     if sum(len(group) for _, _, group in groups) > 4:

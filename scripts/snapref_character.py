@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Forge txt2img and img2img panels and request lifecycle for SnapRef MOSS."""
 import hashlib
+import json
 from pathlib import Path
 import weakref
 
@@ -9,6 +10,7 @@ from modules import scripts, shared
 from modules.paths_internal import models_path
 
 from snapref_moss.vendor import imaging
+from snapref_moss import presets
 from snapref_moss.references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, resolve
 from snapref_moss.validation import adapter_problem, check_size, picture
 
@@ -42,6 +44,8 @@ def panel_status(enabled, image, strength, mode="Character", style_image=None, s
         return "Off · References ignored"
     if not strength and (mode not in (MIX, ADV) or not style_strength):
         return "Off · Strength is zero"
+    if len(options) > 16 and options[16] == 0:
+        return "Off · Global strength is zero"
     problem = adapter_problem(WEIGHTS)
     if problem:
         return problem
@@ -57,13 +61,13 @@ def panel_status(enabled, image, strength, mode="Character", style_image=None, s
     if not groups:
         return "Off · No active references"
     if mode == MULTI and groups[0][0] == MULTI:
-        finish = f"Shared style at {shared_strength:g}" if len(groups) == 2 else "Shared style off"
-        return f"Ready · {len(groups[0][2])} characters at {strength:g} · {finish}"
+        finish = f"Shared style at {groups[-1][1]:g}" if len(groups) == 2 else "Shared style off"
+        return f"Ready · {len(groups[0][2])} characters at {groups[0][1]:g} · {finish}"
     if mode in ("Character", "Style"):
         cards = groups[0][2]
         w, h = imaging.ref_size(*cards[0].image.size)
         label = "reference" if len(cards) == 1 else "references"
-        return f"Ready · {mode} · {len(cards)} {label} · primary {w} × {h} · background kept"
+        return f"Ready · {mode} · {len(cards)} {label} · strength {groups[0][1]:g} · primary {w} × {h} · background kept"
     parts = [f"{name} × {len(cards)} at {gain:g}" for name, gain, cards in groups]
     if mode == ADV:
         parts.append(f"{sum(len(cards) for _, _, cards in groups)}/4 reads")
@@ -110,6 +114,82 @@ def bind(dm, state, previous):
     return wrapper
 
 
+LIBRARY = """
+<div class="sr-library">
+  <div class="sr-line">
+    <label>Saved on this browser<select id="sr-list"></select></label>
+    <button id="sr-load">Load</button><button id="sr-export">Export</button>
+    <button id="sr-import">Import</button><button id="sr-delete">Delete</button>
+  </div>
+  <div class="sr-line">
+    <label>Preset name<input id="sr-name" maxlength="64" placeholder="e.g. Pilot · flight suit"></label>
+    <button id="sr-save">Save current mode</button>
+  </div>
+  <div class="sr-drop" tabindex="0" role="button">Drop pictures here or click to fill empty slots</div>
+  <div class="sr-line">
+    <label>Swap<select id="sr-from"></select></label>
+    <label>With<select id="sr-to"></select></label>
+    <button id="sr-swap">Swap</button><button id="sr-clear">Clear all pictures</button>
+  </div>
+  <div role="status" id="sr-message">Presets include pictures and sliders. Export a backup before clearing browser data.</div>
+</div>
+"""
+
+
+def install_library(execute, command, reply, mode, previous, layout, levels, images, weights,
+                    roles, separate, inputs, status):
+    controls = [*levels, *images, *weights, *roles, separate]
+    outputs = [reply, mode, *layout, *(c for c in controls if c not in layout)]
+
+    def apply_action(raw, current, state, *values):
+        try:
+            if len(raw) > presets.LIMIT + 1024:
+                raise ValueError("Choose a file under 64 MiB.")
+            data = json.loads(raw)
+            action = data["action"]
+            gains = list(values[:5])
+            pics, amounts = values[5:16], values[16:27]
+            labels, split = values[27:31], values[31]
+            if action == "save":
+                saved = presets.save(current, gains, pics, amounts, labels, split)
+                return {reply: json.dumps({"preset": saved})}
+            result = {}
+            if action == "load":
+                target, gains, pics, amounts, labels, split = presets.restore(
+                    data["preset"], pics, amounts, labels, split)
+                result.update(zip(layout, switch_mode(target, state, *values[:3])))
+                result[mode] = target
+                # Preserve the dynamic label supplied by switch_mode.
+                result[levels[0]]["value"] = gains[0]
+                result[images[0]]["value"] = pics[0]
+                for control, value in zip(roles, labels):
+                    result[control]["value"] = value
+                result.update(zip(levels[1:], gains[1:]))
+                result[separate] = split
+                slots = presets.LAYOUTS[target]
+                message = "Preset loaded. Enable stays unchanged."
+            else:
+                pics, amounts, labels = presets.arrange(action, data, current, pics, amounts, labels)
+                slots = range(len(images)) if action == "clear" else presets.LAYOUTS[current]
+                if current == ADV:
+                    result.update(zip(roles, labels))
+                message = {"add": "Pictures added. Check additional references below.",
+                           "swap": "Pictures and weights swapped.", "clear": "All pictures cleared."}[action]
+            for i in slots:
+                if images[i] not in result:
+                    result[images[i]] = pics[i]
+                result[weights[i]] = amounts[i]
+            result[reply] = json.dumps({"message": message})
+            return result
+        except (ValueError, KeyError, IndexError, TypeError, RecursionError, OSError) as exc:
+            return {reply: json.dumps({"error": str(exc)[:150] if isinstance(exc, ValueError)
+                                      else "Invalid preset. No changes applied."})}
+
+    event = execute.click(apply_action, [command, mode, previous, *controls], outputs, queue=False)
+    event.then(None, [reply], [], _js="(value) => { window.snaprefResult(value); return []; }")
+    event.then(panel_status, inputs, status, queue=False)
+
+
 class Script(scripts.Script):
     sorting_priority = 14
 
@@ -123,7 +203,7 @@ class Script(scripts.Script):
         with gr.Accordion("SnapRef MOSS · Style transfer", open=False, elem_id="snapref-restyle"):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sri-enable")
-                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.2.1</span>')
+                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.3.0</span>')
             gr.Markdown("Put the **original** in img2img above and a **style example** below. "
                         "Set **[Moss-Image] Reference Method** to **Disable**.")
             with gr.Row():
@@ -151,9 +231,14 @@ class Script(scripts.Script):
         with gr.Accordion("SnapRef MOSS", open=False, elem_id="snapref-character"):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sr-enable")
-                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.2.1</span>')
+                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.3.0</span>')
             mode = gr.Radio(["Character", "Style", MIX, MULTI, ADV], value="Character", label="Mode", elem_id="sr-mode")
             hint = gr.Markdown(guidance("Character"), elem_id="sr-guidance")
+            with gr.Accordion("Reference library", open=False, elem_id="sr-library"):
+                gr.HTML(LIBRARY, elem_id="sr-tools")
+                command = gr.Textbox(value="", elem_id="sr-request", container=False)
+                reply = gr.Textbox(visible=False, value="")
+                execute = gr.Button("Apply reference action", elem_id="sr-execute")
             weights, roles = {}, []
 
             def slot(label, key, height=210, index=None):
@@ -193,6 +278,10 @@ class Script(scripts.Script):
                     soft = gr.Button("More freedom", size="sm")
                     identity = gr.Button("Identity focused", visible=False, size="sm", elem_id="sr-identity")
                     reset = gr.Button("Reset sliders", size="sm")
+            with gr.Accordion("Advanced settings", open=False, elem_id="sr-adjust"):
+                scale = gr.Slider(0, 2, value=1, step=.05, label="Global strength", elem_id="sr-scale")
+                scale.do_not_save_to_config = True
+                gr.Markdown("Scales all active roles together across modes. 1 keeps the original balance. 0 bypasses SnapRef.")
             with gr.Column(visible=False, elem_id="sr-finish") as shared_panel:
                 with gr.Row():
                     with gr.Column(min_width=175):
@@ -233,10 +322,10 @@ class Script(scripts.Script):
             gr.HTML('<div class="sr-help">The first image carries across modes. Transparency becomes white.</div>')
             previous = gr.State(("Character", {}))
             sliders = [strength, fidelity, style_strength]
-            mode.change(switch_mode, [mode, previous, *sliders],
-                        [hint, style_column, single_views, mixed_views, image, *sliders,
+            layout = [hint, style_column, single_views, mixed_views, image, *sliders,
                          identity, soft, reset, previous, second_column, shared_panel, people_panel,
-                         fixed_style, advanced_controls, *roles], queue=False)
+                         fixed_style, advanced_controls, *roles]
+            mode.input(switch_mode, [mode, previous, *sliders], layout, queue=False)
             identity.click(lambda: IDENTITY, outputs=sliders, queue=False)
             soft.click(lambda: (.5, 1.), outputs=[strength, fidelity], queue=False)
             conversation.click(lambda: (.75, 1., .85), outputs=[strength, fidelity, shared_strength], queue=False)
@@ -250,11 +339,17 @@ class Script(scripts.Script):
                 return (*defaults(m), .85 if m == MULTI else gr.update(), *values)
 
             reset.click(reset_mode, inputs=mode, outputs=[*sliders, shared_strength, *weight_inputs], queue=False)
-            reset_weights.click(lambda: (1.,) * 4, outputs=weight_inputs[:4], queue=False)
-            options = [*weight_inputs, *roles, separate]
+            weight_reset = reset_weights.click(lambda: (1.,) * 4, outputs=weight_inputs[:4], queue=False)
+            options = [*weight_inputs, *roles, separate, scale]
             inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras, *multi_inputs, *options]
+            weight_reset.then(panel_status, inputs, status, queue=False)
+            install_library(execute, command, reply, mode, previous, layout,
+                            [*sliders, shared_strength, scale],
+                            [image, *extras, style_image, char_extra, style_extra, *multi_inputs[:4]],
+                            weight_inputs, roles, separate, inputs, status)
             for component in inputs:
-                component.change(panel_status, inputs, status, queue=False)
+                listener = component.input if component in weight_inputs + roles + [separate, scale] else component.change
+                listener(panel_status, inputs, status, queue=False)
         return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs, *options]
 
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=None, fidelity=1.,
@@ -287,7 +382,7 @@ class Script(scripts.Script):
                 raise ValueError("Select MOSS Image Base before enabling SnapRef.")
             if getattr(p, "enable_hr", False):
                 raise ValueError("Disable Hires. fix for this single-pass version.")
-            if not (all(0 <= gain <= 2 for _, gain, _ in groups) and 0 <= fidelity <= 1):
+            if not 0 <= fidelity <= 1:
                 raise ValueError("Strength must be 0–2 and fidelity 0–1.")
             problem = adapter_problem(WEIGHTS)
             if problem:
@@ -326,11 +421,12 @@ class Script(scripts.Script):
                 "SnapRef background": "keep",
             })
             if not self.is_img2img:
+                p.extra_generation_params["SnapRef global strength"] = options[16] if len(options) > 16 else 1.
                 active = {c.slot: c for _, _, cards in groups for c in cards}
                 p.extra_generation_params["SnapRef cards"] = " + ".join(
                     f"{slot} {active[slot].role} {active[slot].weight:g}" for slot in SLOTS if slot in active)
                 if mode == ADV:
-                    p.extra_generation_params["SnapRef separate"] = bool(len(options) == 16 and options[-1])
+                    p.extra_generation_params["SnapRef separate"] = bool(len(options) >= 16 and options[15])
             if mode == MULTI:
                 p.extra_generation_params.update({"SnapRef character strength": strength,
                                                   "SnapRef characters": len(groups[0][2]),

@@ -41,6 +41,14 @@ Start with **768 × 1024**, batch size **1**, Hires. fix off and Fidelity **1**.
 
 The primary slot carries over when you switch modes. Collapsing additional views keeps them active. Uncheck **Enable** to compare with plain MOSS or before switching checkpoints.
 
+## Keep a reference setup
+
+Open **Reference library** in txt2img. Drop several pictures to fill the empty slots in order, name the current setup and choose **Save current mode**. Load restores the mode, pictures, weights and sliders. **Enable** stays under your control.
+
+Presets live in this browser profile at the current Forge address. **Export** saves a portable JSON file containing the pictures. Keep a backup before clearing browser data. See [reference management](docs/controls.md#reference-library) for details.
+
+**Advanced settings → Global strength** adjusts all active roles together. Try 0.5 to halve the guidance without disturbing your mix. Return to 1 for the original result.
+
 ## Multiple Characters
 
 | Pilot on the left | Pilot on the right |

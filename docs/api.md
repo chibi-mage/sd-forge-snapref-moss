@@ -67,3 +67,9 @@ Choose **Advanced Mix** in argument 8. The legacy **Mix** alias still selects Ch
     }
 
 Each active Both input counts as one read for each enabled role. Maximum four reads. A zero weight skips the input. Relative weights apply per key and each role's strength is multiplied by its highest active weight. See [controls](controls.md#advanced-mix-and-picture-weights).
+
+## Global strength in v1.3.0
+
+Optional txt2img argument **34** (one-based) is a number from 0 to 2. Its default is 1. Append it immediately after the Separate characters flag in the complete v1.2.0 example. At 0 the adapter is bypassed. At 0.5 all active role gains are halved. Existing shorter calls keep their argument order. The four img2img arguments are unchanged.
+
+The reference library is browser-local. For API jobs, continue sending pictures and settings directly. A preset name alone cannot load pictures into an API request.

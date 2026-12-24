@@ -80,6 +80,7 @@
             guide.hidden = !["Character + Style", "Advanced Mix"].includes(mode);
             const sliders = ["strength", "fidelity", "style-strength", "shared-strength"];
             const controls = sliders.map(id => panel.querySelector((restyle ? "#sri-" : "#sr-") + id));
+            if (!restyle) controls.push(panel.querySelector("#sr-scale"));
             controls.push(...panel.querySelectorAll(".sr-weight"));
             controls.forEach((control, index) => {
                 const label = control?.querySelector(".head label");
@@ -94,7 +95,7 @@
                     button.onblur = button.onmouseleave = close;
                     label.after(button);
                 }
-                button.dataset.help = index >= sliders.length ? weightHelp : help[mode][index] || "";
+                button.dataset.help = index === 4 ? "Multiplies every active role after picture weighting. Start at 1. Zero bypasses SnapRef. This setting carries across modes." : index > 4 ? weightHelp : help[mode][index] || "";
                 button.setAttribute("aria-label", "About " + label.textContent.trim());
             });
         }

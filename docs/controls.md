@@ -18,6 +18,22 @@ Open **Additional references** to add up to three more images in a single mode, 
 - **Fidelity** controls how selectively the reference guides the positive branch under CFG. Lower it for a looser match. **Reset sliders** restores the standalone defaults.
 - Uncheck the box or set all active strengths to zero for plain generation. Output metadata records the active settings, view count, grids and short RGB digests in slot order. Supply the same images again to reproduce a run.
 
+## Reference library
+
+In **txt2img**, open **Reference library**. Presets store the current mode’s pictures, empty slots, weights, strengths, Fidelity and global multiplier. Advanced Mix also stores roles and Separate characters. The prompt, model, LoRAs, seed and Enable are independent. Whole-image img2img has its own Style input.
+
+- **Add pictures** by dropping several PNG, JPEG or WebP files onto the library drop area or clicking it. Empty slots fill in order. Existing images stay in place. Open the additional slots to check the result. In Character + Style, the order is Character, Style, extra Character and extra Style. In Multiple Characters the shared style is last. The four-read limit still applies.
+- **Swap** moves the pictures and their weights. In Advanced Mix their roles travel too. Other modes retain their fixed roles. Swap with an empty position to move a picture.
+- **Clear all pictures** clears every txt2img slot, including hidden ones, and resets picture weights. Saved presets stay available.
+- **Save current mode** creates a named snapshot. Confirm before replacing one. **Load** replaces that mode’s slots, including the primary image shared between modes. **Delete** removes the saved copy.
+- **Export** writes a JSON file with embedded pictures. **Import** saves and loads it. A file can contain private artwork. Share it only with people who should have those images.
+
+Presets use IndexedDB. Different browsers, profiles, ports and hostnames have separate libraries. Your local address and LAN IP can show different lists for the same Forge server. Private browsing, site-data cleanup and browser storage limits can affect persistence. Keep exported backups. Pictures still go to your Forge server for processing, just like a regular upload. The extension does not create a shared server library. Presets are limited to 64 MiB of JSON and 24 MiB per encoded picture before base64. Large images can exceed the limit after conversion to PNG.
+
+## Global strength
+
+Open **Advanced settings**. This txt2img multiplier persists across modes and applies after the role strengths and picture weights. For example, Character 1 and Style 0.8 at global 0.5 give effective strengths of 0.5 and 0.4 with neutral picture weights. Set global strength to 0 for a bypass, 1 for normal operation or up to 2 to amplify both roles. High combined values can distort the result. The mode-specific reset buttons leave global strength alone.
+
 ## Advanced Mix and picture weights
 
 **Picture weight** is available in every txt2img mode. Start at **1**. Reduce a secondary view to **0.5** if it overrides the main outfit. Set it to **0** to ignore it without clearing the upload. Weights range from 0 to 2. Whole-image img2img keeps its single Style input.
