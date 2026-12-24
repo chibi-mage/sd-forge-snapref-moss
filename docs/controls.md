@@ -4,7 +4,7 @@ Clear **Enable** before switching away from MOSS Image Base. You can leave portr
 
 Open **txt2img → SnapRef MOSS**, check **Enable**, then choose one mode. Drop or paste your primary reference. The status line shows the mode, count and fitted dimensions.
 
-- **Character** guides identity and costume. Start with a clear portrait, then add complementary views of the same person.
+- **Character** guides identity and costume. Start with a clear portrait, then add complementary views of the same person. Character can also carry over the art style of the portrait. Try Strength 0.5 if you want more freedom in the rendering.
 - **Style** guides linework, shading and color. Describe the target subject and composition explicitly. Details from the source may carry over. Use examples with a consistent rendering style.
 
 - **Character + Style** uses separate inputs. Put the character on the left and a rendering example on the right. The default blend uses Character 0.5 and Style 0.85. Choose **Identity focused** for Character 1.0 and Style 0.35 if hair or costume details drift. **Reset to blend** restores the default. Both presets set Fidelity to 1. Each mode remembers its slider values while the panel stays open. Fidelity affects both. Set either strength to zero to ignore that side completely.
@@ -30,6 +30,8 @@ Select **txt2img → SnapRef MOSS → Multiple Characters**. Upload a different 
 - For ComfyUI Advanced use **Separate characters** with Character mode or Mix, one char role per portrait followed by style if present, style_share -1, global strength 1 and independent strengths. Keep the background and input order unchanged. Review facial features, eyelines and wardrobe individually.
 
 ## Whole-image style transfer
+
+The panel is available only on the standard **img2img** subtab. Switching to Sketch, Inpaint, Inpaint sketch, Inpaint upload or Batch hides the panel and turns off its guidance. Returning to img2img restores the previous Enable state, reference and sliders in the same browser session. API clients must still disable SnapRef for masked requests.
 
 1. Select MOSS Image Base. Set **[Moss-Image] Reference Method** to **Disable**. The native edit modes use a separate reference path.
 2. Put the original in Forge’s standard **img2img** tab. Match its aspect ratio and describe the original subject, pose and setting in the prompt.

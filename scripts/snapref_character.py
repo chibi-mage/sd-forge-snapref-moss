@@ -143,7 +143,7 @@ class Script(scripts.Script):
         with gr.Accordion("SnapRef MOSS · Style transfer", open=False, elem_id="snapref-restyle"):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sri-enable")
-                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.1.0</span>')
+                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.1.1</span>')
             gr.Markdown("Put the **original** in img2img above and a **style example** below. "
                         "Set **[Moss-Image] Reference Method** to **Disable**.")
             with gr.Row():
@@ -171,7 +171,7 @@ class Script(scripts.Script):
         with gr.Accordion("SnapRef MOSS", open=False, elem_id="snapref-character"):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sr-enable")
-                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.1.0</span>')
+                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.1.1</span>')
             mode = gr.Radio(["Character", "Style", MIX, MULTI], value="Character", label="Mode", elem_id="sr-mode")
             hint = gr.Markdown(guidance("Character"), elem_id="sr-guidance")
             def slot(label, key, height=210):

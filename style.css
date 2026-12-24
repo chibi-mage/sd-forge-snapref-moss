@@ -88,3 +88,5 @@
   #snapref-character #sr-mode label {flex:1 1 42%;padding-inline:4px}
   #snapref-character .gradio-row:has(#sr-presets) > * {min-width:100%!important}
 }
+
+#snapref-restyle.sr-inactive {display:none!important}

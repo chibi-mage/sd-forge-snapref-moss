@@ -200,3 +200,12 @@ All 13 deliberate errors returned HTTP 500 with a SnapRef-specific explanation t
 After replacing the incomplete adapter in the running process, the 28-step Character replay matched its archived RGB pixels. WAI Illustrious v17 with SnapRef disabled, Character after switching back to MOSS with a data URL, and whole-image Style at 0.45 denoising also matched their respective 28-step controls. No restart was needed between failures and successful retries.
 
 The original rejection path installed a failing wrapper on a cloned model. During the validation-only trial, Forge logged 33 KModel memory warnings. Rejecting invalid requests at the request-local sampler entry point instead produced zero such warnings across the final run. The count measures log entries, not leaked allocations. Forge still handles model selection and may load a checkpoint before a script can reject a request. The earlier 100-generation test predates this change.
+
+## v1.1.1 img2img tab isolation
+
+Tested with Forge Neo 2.31 (`2900d594`) in an isolated data directory. The test browser loaded Forge's base scripts and styles from the matching standard installation. The extension and generation requests used the isolated instance.
+
+- In light and dark themes, switched from standard img2img to Sketch, Inpaint, Inpaint sketch, Inpaint upload and Batch. The panel disappeared and Enable switched off. Returning restored the image, Strength 0.65, Fidelity 0.8 and the prior Enable state. A manually disabled panel stayed disabled. A separate test exercised Forge's programmatic switch to Inpaint with the panel collapsed.
+- Checked the style carryover tip in Character, Character + Style and Multiple Characters.
+- Ran four Inpaint upload generations using the pilot original, an elliptical mask, seed 197162, 768 × 1024, six steps, denoising 0.6 and mask blur 4. Compared switching away with Style enabled and a knight reference loaded against explicitly disabling it first. Both Only masked and Whole picture matched their respective controls exactly in decoded RGB and generation parameters. No SnapRef metadata appeared.
+- Direct API requests with SnapRef enabled still rejected a mask and native MOSS reference conditioning. These checks cover browser tab changes within a session. They do not test persistence across reloads.

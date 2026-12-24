@@ -8,7 +8,7 @@
 
         const help = {
             Character: [
-                "Controls how strongly the portrait guides the face, hair and outfit. Start at 1. Try 0.5 if the pose sticks too closely to the portrait.",
+                "Controls how strongly the portrait guides the face, hair and outfit. Character can also carry over the art style of the portrait. Start at 1. Try 0.5 for more freedom in style or pose.",
                 "At 1, only the positive prompt gets character guidance. Lower values also guide the negative branch, which can loosen the likeness when CFG is above 1."
             ],
             Style: [
@@ -16,13 +16,13 @@
                 "At 1, only the positive prompt gets style guidance. Lower values also guide the negative branch, which can soften the style effect when CFG is above 1."
             ],
             "Multiple Characters": [
-                "Controls likeness for everyone. Start at 1 for outfits or try Conversation at 0.75 for more freedom to turn. At zero all SnapRef guidance stops.",
+                "Controls likeness for everyone. Portraits can also carry over their art style. Start at 1 for outfits or try Conversation at 0.75 for more freedom to turn. At zero all SnapRef guidance stops.",
                 "Applies to all characters and shared style. Start at 1. Lower values can soften the match under CFG.",
                 "",
                 "One rendering example for the entire scene. Try 0.85 for a strong finish or 0.35 to protect costumes. Empty or zero turns style off."
             ],
             "Character + Style": [
-                "Raise this to recover hair, facial features or clothing from the character reference. Lower it to give the style and pose more room. Zero ignores the character images.",
+                "Raise this to recover hair, facial features or clothing from the character reference. Character can also carry over the art style of the portrait. Lower it to give Style more influence. Zero ignores the character images.",
                 "Shared by both references. At 1, only the positive prompt gets guidance. Lower values can loosen both matches under CFG. Use the strength sliders to change their balance.",
                 "Raise this to borrow more linework, shading and color from the style reference. Lower it if the outfit changes. Zero ignores the style images."
             ]
@@ -106,12 +106,40 @@
         new MutationObserver(refresh).observe(panel, {childList: true, characterData: true, subtree: true});
         refresh();
     }
+    // Forge shares one set of script inputs across all six img2img tabs.
+    // Change the actual Gradio checkbox so hidden settings cannot reach sampling.
+    function bindRestyleTabs(panel) {
+        const nav = document.querySelector("#mode_img2img > .tab-nav");
+        const enabled = panel.querySelector("#sri-enable input[type=checkbox]");
+        if (!nav || !enabled || panel.dataset.tabsReady) return;
+        panel.dataset.tabsReady = "true";
+        let resume = false;
+        function sync() {
+            const first = nav.querySelector("button");
+            const supported = first?.classList.contains("selected");
+            panel.classList.toggle("sr-inactive", !supported);
+            if (!supported && enabled.checked) {
+                resume = true;
+                enabled.click();
+            } else if (supported && resume) {
+                resume = false;
+                if (!enabled.checked) enabled.click();
+            }
+        }
+        new MutationObserver(sync).observe(nav, {
+            attributes: true, attributeFilter: ["class"], childList: true, subtree: true
+        });
+        enabled.addEventListener("change", sync);
+        sync();
+    }
+
     function init() {
         const txt = document.querySelector("#snapref-character");
         const img = document.querySelector("#snapref-restyle");
         if (txt) attach(txt, false);
         if (img) attach(img, true);
-        if (txt && img) observer.disconnect();
+        if (img) bindRestyleTabs(img);
+        if (txt && img?.dataset.tabsReady) observer.disconnect();
     }
     const observer = new MutationObserver(init);
     observer.observe(document.documentElement, {childList: true, subtree: true});
