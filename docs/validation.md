@@ -237,3 +237,11 @@ Tested with Forge Neo 2.31 in an isolated data directory. As in the earlier UI t
 - The offline suite covers all five preset layouts, round-trip picture pixels including alpha, validation failures, swaps, bulk overflow, clearing and global gain. The browser round-trip used Advanced Mix. Storage limits and persistence depend on the browser profile.
 - In both themes a failed img2img Style preview recovered. Inpaint hid the panel and returning to whole-image img2img restored Enable.
 - Six 28-step MOSS Base renders used one Advanced Mix Both card, seed 197162, CFG 4 and Euler Simple. Decoded RGB matched exactly in each pair. Omitting argument 34 matched explicit global 1. Global 0.5 with strengths 1 and 0.8 matched global 1 with strengths 0.5 and 0.4. Global 0 matched disabled SnapRef, with no adapter metadata.
+
+## v1.3.0 finishing pass
+
+The 25 offline tests include preset read limits and PNG metadata recovery for all five modes. Separately, 33 archived PNGs from the weights and multiplier comparisons matched the original reference files in the recorded read order. This checks the active fingerprints, fidelity and global multiplier without resampling.
+
+In dark and light themes, sent an Advanced Mix PNG through Forge PNG Info to txt2img. A portrait saved in Character mode restored as one Both card with two reads at 1 and 0.8. After deleting the saved preset, the missing-picture warning left the current references in place. This browser test used one PNG. Other modes were checked offline.
+
+Both themes exercised preview thumbnails, duplicate, rename, export all, merge, drag swapping and cancelling a load after editing. A two-item import with five reads in the second item failed before either item was saved. The browser retained the two original presets after a reload.

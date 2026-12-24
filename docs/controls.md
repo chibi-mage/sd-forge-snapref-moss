@@ -30,6 +30,26 @@ In **txt2img**, open **Reference library**. Presets store the current mode’s p
 
 Presets use IndexedDB. Different browsers, profiles, ports and hostnames have separate libraries. Your local address and LAN IP can show different lists for the same Forge server. Private browsing, site-data cleanup and browser storage limits can affect persistence. Keep exported backups. Pictures still go to your Forge server for processing, just like a regular upload. The extension does not create a shared server library. Presets are limited to 64 MiB of JSON and 24 MiB per encoded picture before base64. Large images can exceed the limit after conversion to PNG.
 
+### Managing presets
+
+The heading identifies the current setup. Selecting a different saved name previews its pictures without loading them. **Rename**, **Duplicate**, **Delete** and **Export** act on the selected saved copy. Save any changes to the working setup separately. A change indicator warns before loading over edits. The indicator tracks editing actions, so manually undoing a change may leave it visible.
+
+The numbered strip below the swap selectors shows the current slots, including empty positions. Drag a thumbnail onto another slot to swap them. The selectors and **Swap** button offer the same operation without dragging.
+
+**Export all** saves a single library JSON. **Import library** merges it with presets in this browser. Confirm before replacing matching names. The whole file must pass validation before anything is saved. The limit is 256 MiB per library backup. Export individual presets if your library is larger. Imported pictures are checked by the connected Forge server. Only import files you trust.
+
+Presets must fit the active four-read budget. A Both card counts twice when both strengths are nonzero. A zero-weight picture uses no reads. To save four people with a spare style picture, turn the shared style strength down to zero.
+
+## PNG Info recovery
+
+1. Save the original reference pictures in one or more presets in this browser. Names and preset modes can differ from the original job.
+2. In **PNG Info**, upload the generated PNG and choose **Send to txt2img**. Forge handles the ordinary generation parameters.
+3. Open **SnapRef MOSS → Reference library**. Choose **Restore PNG references** and check **Enable** before generating. Sending the prompt alone leaves the reference setup untouched.
+
+SnapRef matches active pictures by their short RGB fingerprints and checks them before loading. The same portrait used for Both restores as one card. A missing fingerprint leaves the current pictures in place. Save the matching original in a preset and retry. If a PNG lacks the required fields, use a saved preset instead.
+
+Recovery targets txt2img PNGs with SnapRef card metadata from v1.2.0 or later. Older files without the global field default to 1. Inactive slots and muted pictures are not recorded. The PNG does not contain the source pictures, private file paths or saved preset names. Cropping, resizing or changing the RGB pixels can break a match. This workflow does not restore the img2img source or guarantee matching output across models.
+
 ## Global strength
 
 Open **Advanced settings**. This txt2img multiplier persists across modes and applies after the role strengths and picture weights. For example, Character 1 and Style 0.8 at global 0.5 give effective strengths of 0.5 and 0.4 with neutral picture weights. Set global strength to 0 for a bypass, 1 for normal operation or up to 2 to amplify both roles. High combined values can distort the result. The mode-specific reset buttons leave global strength alone.

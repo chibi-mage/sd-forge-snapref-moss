@@ -45,6 +45,10 @@ The primary slot carries over when you switch modes. Collapsing additional views
 
 Open **Reference library** in txt2img. Drop several pictures to fill the empty slots in order, name the current setup and choose **Save current mode**. Load restores the mode, pictures, weights and sliders. **Enable** stays under your control.
 
+Preview a saved preset before loading it. Drag a numbered thumbnail onto another to swap their positions. Use **Export all** for a library backup.
+
+**Reusing a generation** — Open a SnapRef txt2img image in **PNG Info → Send to txt2img**, then choose **SnapRef MOSS → Reference library → Restore PNG references**. This requires the original pictures in saved presets. [Recovery and limits](docs/controls.md#png-info-recovery)
+
 Presets live in this browser profile at the current Forge address. **Export** saves a portable JSON file containing the pictures. Keep a backup before clearing browser data. See [reference management](docs/controls.md#reference-library) for details.
 
 **Advanced settings → Global strength** adjusts all active roles together. Try 0.5 to halve the guidance without disturbing your mix. Return to 1 for the original result.

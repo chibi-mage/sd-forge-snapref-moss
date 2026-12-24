@@ -6,7 +6,7 @@ import json
 
 from PIL import Image, ImageOps
 
-from .references import ADV, MIX, MULTI, ROLES, SLOTS
+from .references import ADV, MIX, MULTI, ROLES, SLOTS, resolve
 from .validation import check_size
 
 VIEWS = (0, 1, 2, 3)
@@ -49,10 +49,18 @@ def number(value, maximum=2):
     return value
 
 
+def validate(mode, levels, images, weights, roles, separate):
+    c, _, s, shared, scale = levels
+    if mode == MULTI and c == 0:
+        return
+    resolve(mode, images, c, s, shared, [*weights, *roles, separate, scale])
+
+
 def save(mode, levels, images, weights, roles, separate):
     indices = LAYOUTS[mode]
     if not any(images[i] is not None for i in indices):
         raise ValueError("Add a picture before saving.")
+    validate(mode, levels, images, weights, roles, separate)
     pictures = [pack(images[i]) for i in indices]
     if any(len(p or "") > 32 * 1024 * 1024 for p in pictures):
         raise ValueError("Resize large references before saving.")
@@ -67,6 +75,8 @@ def save(mode, levels, images, weights, roles, separate):
 def restore(data, images, weights, roles, separate):
     mode = data["mode"]
     indices = LAYOUTS[mode]
+    if any(not isinstance(data[k], list) for k in ("pictures", "levels", "weights")):
+        raise ValueError("Invalid preset fields.")
     if data["format"] != FORMAT or len(data["pictures"]) != len(indices) or len(data["weights"]) != len(indices):
         raise ValueError("Unrecognized preset format.")
     if mode == ADV:
@@ -81,6 +91,7 @@ def restore(data, images, weights, roles, separate):
         images[i], weights[i] = unpack(value), number(w)
     if all(images[i] is None for i in indices):
         raise ValueError("The preset contains no pictures.")
+    validate(mode, levels, images, weights, roles, separate)
     return mode, levels, images, weights, roles, separate
 
 

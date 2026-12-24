@@ -10,7 +10,7 @@ from modules import scripts, shared
 from modules.paths_internal import models_path
 
 from snapref_moss.vendor import imaging
-from snapref_moss import presets
+from snapref_moss import presets, pnginfo
 from snapref_moss.references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, resolve
 from snapref_moss.validation import adapter_problem, check_size, picture
 
@@ -116,14 +116,24 @@ def bind(dm, state, previous):
 
 LIBRARY = """
 <div class="sr-library">
+  <div class="sr-head"><strong id="sr-active">New setup</strong><span id="sr-dirty" hidden>Unsaved changes</span></div>
+  <div id="sr-png" hidden><span></span><button id="sr-restore">Restore PNG references</button></div>
   <div class="sr-line">
     <label>Saved on this browser<select id="sr-list"></select></label>
     <button id="sr-load">Load</button><button id="sr-export">Export</button>
-    <button id="sr-import">Import</button><button id="sr-delete">Delete</button>
+    <button id="sr-import">Import</button>
+  </div>
+  <div class="sr-line">
+    <div id="sr-preview"></div>
   </div>
   <div class="sr-line">
     <label>Preset name<input id="sr-name" maxlength="64" placeholder="e.g. Pilot · flight suit"></label>
     <button id="sr-save">Save current mode</button>
+  </div>
+  <div class="sr-line sr-small">
+    <button id="sr-rename">Rename</button><button id="sr-duplicate">Duplicate</button>
+    <button id="sr-delete">Delete</button>
+    <button id="sr-backup">Export all</button><button id="sr-merge">Import library</button>
   </div>
   <div class="sr-drop" tabindex="0" role="button">Drop pictures here or click to fill empty slots</div>
   <div class="sr-line">
@@ -131,6 +141,7 @@ LIBRARY = """
     <label>With<select id="sr-to"></select></label>
     <button id="sr-swap">Swap</button><button id="sr-clear">Clear all pictures</button>
   </div>
+  <div id="sr-strip" aria-label="Drag to swap pictures"></div>
   <div role="status" id="sr-message">Presets include pictures and sliders. Export a backup before clearing browser data.</div>
 </div>
 """
@@ -150,13 +161,27 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
             gains = list(values[:5])
             pics, amounts = values[5:16], values[16:27]
             labels, split = values[27:31], values[31]
+            if action == "validate":
+                target, settings, refs, ws, rs, sep = presets.restore(
+                    data["preset"], [None] * 11, [1.] * 11, DEFAULT_ROLES, False)
+                saved = presets.save(target, settings, refs, ws, rs, sep)
+                saved["hashes"] = [pnginfo.fingerprint(refs[i]) if refs[i] is not None else None
+                                   for i in presets.LAYOUTS[target]]
+                return {reply: json.dumps({"preset": saved})}
             if action == "save":
                 saved = presets.save(current, gains, pics, amounts, labels, split)
+                saved["hashes"] = [pnginfo.fingerprint(pics[i]) if pics[i] is not None else None
+                                   for i in presets.LAYOUTS[current]]
                 return {reply: json.dumps({"preset": saved})}
             result = {}
             if action == "load":
                 target, gains, pics, amounts, labels, split = presets.restore(
                     data["preset"], pics, amounts, labels, split)
+                if data.get("png"):
+                    actual = [pnginfo.fingerprint(pics[i]) if pics[i] is not None else None
+                              for i in presets.LAYOUTS[target]]
+                    if data["preset"]["hashes"] != actual:
+                        raise ValueError("Picture fingerprint mismatch. Nothing was loaded.")
                 result.update(zip(layout, switch_mode(target, state, *values[:3])))
                 result[mode] = target
                 # Preserve the dynamic label supplied by switch_mode.
@@ -170,6 +195,12 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                 message = "Preset loaded. Enable stays unchanged."
             else:
                 pics, amounts, labels = presets.arrange(action, data, current, pics, amounts, labels)
+                if action == "add":
+                    try:
+                        presets.validate(current, gains, pics, amounts, labels, split)
+                    except ValueError as exc:
+                        if "four active reads" in str(exc):
+                            raise
                 slots = range(len(images)) if action == "clear" else presets.LAYOUTS[current]
                 if current == ADV:
                     result.update(zip(roles, labels))
@@ -236,8 +267,12 @@ class Script(scripts.Script):
             hint = gr.Markdown(guidance("Character"), elem_id="sr-guidance")
             with gr.Accordion("Reference library", open=False, elem_id="sr-library"):
                 gr.HTML(LIBRARY, elem_id="sr-tools")
+                png = gr.Textbox(value="", elem_id="sr-png-data", container=False, interactive=True)
+                png.do_not_save_to_config = True
+                self.infotext_fields = [(png, pnginfo.from_info)]
                 command = gr.Textbox(value="", elem_id="sr-request", container=False)
                 reply = gr.Textbox(visible=False, value="")
+                command.do_not_save_to_config = reply.do_not_save_to_config = True
                 execute = gr.Button("Apply reference action", elem_id="sr-execute")
             weights, roles = {}, []
 
