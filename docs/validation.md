@@ -209,3 +209,21 @@ Tested with Forge Neo 2.31 (`2900d594`) in an isolated data directory. The test 
 - Checked the style carryover tip in Character, Character + Style and Multiple Characters.
 - Ran four Inpaint upload generations using the pilot original, an elliptical mask, seed 197162, 768 × 1024, six steps, denoising 0.6 and mask blur 4. Compared switching away with Style enabled and a knight reference loaded against explicitly disabling it first. Both Only masked and Whole picture matched their respective controls exactly in decoded RGB and generation parameters. No SnapRef metadata appeared.
 - Direct API requests with SnapRef enabled still rejected a mask and native MOSS reference conditioning. These checks cover browser tab changes within a session. They do not test persistence across reloads.
+
+## v1.2.0 picture weights and Advanced Mix
+
+Compared Forge Neo 2.31 in an isolated data directory against 29 archived outputs from the ComfyUI SnapRef 4.1.0 node. Reused the graph seeds, prompts, input files, dimensions, MOSS Base INT8, v4 FP8 adapter, 28 Euler Simple steps, CFG 4, shift 5 and SLG layer 22. No LoRAs. Background kept throughout. Three masked examples were excluded. Reviewed each group of three or four before starting the next. All fixed-seed comparisons count, including visual misses.
+
+| Test | Pairs | Median RGB MAE / 255 |
+| --- | ---: | ---: |
+| Two views of one character, varying weights | 8 | 20.49 |
+| One picture as Character or Both | 6 | 21.02 |
+| Three character views plus one style | 6 | 12.68 |
+| Two distinct people | 6 | 11.34 |
+| Single Character controls | 3 | 12.42 |
+
+Overall median absolute RGB difference was 14.82/255. This metric is sensitive to camera shifts. The engines can agree on a poor result, including loose hair replacing a reference hairstyle. In the single-picture tests the ComfyUI graph used Character, Character & Style or Mix depending on the case. These examples vary both mode and strength. The two-person prompt explicitly assigned sides and described both outfits. Both engines preserved the lineup on all six pairs. Unequal weights showed no consistent advantage there.
+
+Tested the panel in both themes with the matching standard installation supplying Forge's common scripts and styles. Checked initial roles, role changes, weight retention during mode changes, the read limit, reset, tooltips and a narrow layout. One light-theme run had missing thumbnails during upload. Repeating with unique filenames and waiting for each browser image to decode displayed all four. The cause was not isolated.
+
+The API rejected a five-read request. A second Character picture at weight zero and the legacy four-argument Character request both reproduced the active single-card control exactly in decoded RGB. At the same seed with Style enabled, one Both picture and the same picture uploaded separately in Character + Style produced similar images with RGB MAE 11.96/255. Each request reproduced its own output exactly on replay. Both reuses one VAE encoding across roles, while separate slots encode independently. Keep the original slot arrangement for reproducibility.

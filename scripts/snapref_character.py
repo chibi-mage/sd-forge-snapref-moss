@@ -9,13 +9,12 @@ from modules import scripts, shared
 from modules.paths_internal import models_path
 
 from snapref_moss.vendor import imaging
+from snapref_moss.references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, resolve
 from snapref_moss.validation import adapter_problem, check_size, picture
 
 WEIGHTS = Path(models_path) / "snapref_moss" / "snapref_moss_v4_fp8.safetensors"
 
 
-MIX = "Character + Style"
-MULTI = "Multiple Characters"
 # Slider order is primary strength, fidelity, style strength.
 BLEND = (.5, 1., .85)
 IDENTITY = (1., 1., .35)
@@ -23,6 +22,8 @@ SINGLE = (1., 1., BLEND[2])
 
 
 def guidance(mode):
+    if mode == ADV:
+        return "Assign each picture a role. Both guides identity and rendering. Use up to four reads in total."
     if mode == MULTI:
         return ("Use one portrait per person. Describe positions and outfits in the prompt. "
                 "Try “pilot on the left, knight on the right, "
@@ -34,67 +35,43 @@ def guidance(mode):
     return "Guide identity and clothing. Use one person across all views and describe the new pose in your prompt."
 
 
-def sources(mode, image, strength, extras, style_image, style_strength, char_extra, style_extra,
-            people=(), shared_image=None, shared_strength=.85):
-    if mode == MULTI:
-        if image is None or not people or people[0] is None:
-            raise ValueError("Add portraits for Character 1 and Character 2.")
-        portraits = (image, *(x for x in people if x is not None))
-        groups = [(MULTI, strength, portraits)]
-        if shared_image is not None and shared_strength:
-            if len(portraits) > 3:
-                raise ValueError("Use up to three characters with shared style, or set shared strength to zero.")
-            groups.append(("Style", shared_strength, (shared_image,)))
-        return groups
-    if mode == MIX:
-        return [("Character", strength, (image, char_extra)),
-                ("Style", style_strength, (style_image, style_extra))]
-    if mode not in ("Character", "Style"):
-        raise ValueError("Choose Character, Style, Character + Style or Multiple Characters.")
-    return [(mode, strength, (image, *extras))]
-
-
 def panel_status(enabled, image, strength, mode="Character", style_image=None, style_strength=BLEND[2],
                  char_extra=None, style_extra=None, view2=None, view3=None, view4=None,
-                 person2=None, person3=None, person4=None, shared_image=None, shared_strength=.85):
-    extras = (view2, view3, view4)
+                 person2=None, person3=None, person4=None, shared_image=None, shared_strength=.85, *options):
     if not enabled:
         return "Off · References ignored"
-    if not strength and (mode != MIX or not style_strength):
+    if not strength and (mode not in (MIX, ADV) or not style_strength):
         return "Off · Strength is zero"
     problem = adapter_problem(WEIGHTS)
     if problem:
         return problem
     try:
-        groups = sources(mode, image, strength, extras, style_image, style_strength,
-                         char_extra, style_extra, (person2, person3, person4), shared_image, shared_strength)
-        for _, gain, images in groups:
-            if gain:
-                for item in images:
-                    if item is not None:
-                        check_size(item)
+        images = (image, view2, view3, view4, style_image, char_extra, style_extra,
+                  person2, person3, person4, shared_image)
+        groups = resolve(mode, images, strength, style_strength, shared_strength, options)
+        for _, _, cards in groups:
+            for card in cards:
+                check_size(card.image)
     except ValueError as exc:
         return str(exc)
-    if mode == MULTI:
+    if not groups:
+        return "Off · No active references"
+    if mode == MULTI and groups[0][0] == MULTI:
         finish = f"Shared style at {shared_strength:g}" if len(groups) == 2 else "Shared style off"
         return f"Ready · {len(groups[0][2])} characters at {strength:g} · {finish}"
-    parts = []
-    for name, gain, images in groups:
-        if not gain:
-            continue
-        if images[0] is None:
-            return f"Add a {name.lower()} reference before generating."
-        count = sum(x is not None for x in images)
-        if mode != MIX:
-            w, h = imaging.ref_size(*image.size)
-            label = "reference" if count == 1 else "references"
-            return f"Ready · {mode} · {count} {label} · primary {w} × {h} · background kept"
-        parts.append(f"{name} × {count} at {gain:g}")
+    if mode in ("Character", "Style"):
+        cards = groups[0][2]
+        w, h = imaging.ref_size(*cards[0].image.size)
+        label = "reference" if len(cards) == 1 else "references"
+        return f"Ready · {mode} · {len(cards)} {label} · primary {w} × {h} · background kept"
+    parts = [f"{name} × {len(cards)} at {gain:g}" for name, gain, cards in groups]
+    if mode == ADV:
+        parts.append(f"{sum(len(cards) for _, _, cards in groups)}/4 reads")
     return "Ready · " + " · ".join(parts)
 
 
 def defaults(mode):
-    return BLEND if mode == MIX else SINGLE
+    return BLEND if mode in (MIX, ADV) else SINGLE
 
 
 def switch_mode(mode, previous, strength, fidelity, style_strength):
@@ -103,14 +80,17 @@ def switch_mode(mode, previous, strength, fidelity, style_strength):
     last, saved = previous
     saved = {**saved, last: (strength, fidelity, style_strength)}
     primary, shared, style = saved.get(mode, defaults(mode))
-    mix = mode == MIX
-    multi = mode == MULTI
-    return (guidance(mode), gr.update(visible=mix), gr.update(visible=not (mix or multi)),
-            gr.update(visible=mix), gr.update(label="Character 1" if multi else f"{mode if not mix else 'Character'} reference"),
+    advanced, multi = mode == ADV, mode == MULTI
+    mix = mode in (MIX, ADV)
+    label = "Reference 1" if advanced else "Character 1" if multi else "Character reference" if mix else f"{mode} reference"
+    return (guidance(mode), gr.update(visible=mix), gr.update(visible=advanced or not (mix or multi), open=advanced),
+            gr.update(visible=mode == MIX), gr.update(label=label),
             gr.update(label="Character strength" if mix or multi else "Strength", value=primary),
             shared, style, gr.update(visible=mix), gr.update(visible=not (mix or multi)),
             gr.update(value="Reset to blend" if mix else "Reset sliders"), (mode, saved),
-            gr.update(visible=multi), gr.update(visible=multi), gr.update(visible=multi))
+            gr.update(visible=multi), gr.update(visible=multi), gr.update(visible=multi),
+            gr.update(visible=mode == MIX), gr.update(visible=advanced),
+            *(gr.update(visible=advanced) for _ in range(4)))
 
 
 def fail(message):
@@ -143,7 +123,7 @@ class Script(scripts.Script):
         with gr.Accordion("SnapRef MOSS · Style transfer", open=False, elem_id="snapref-restyle"):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sri-enable")
-                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.1.1</span>')
+                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.2.0</span>')
             gr.Markdown("Put the **original** in img2img above and a **style example** below. "
                         "Set **[Moss-Image] Reference Method** to **Disable**.")
             with gr.Row():
@@ -171,23 +151,40 @@ class Script(scripts.Script):
         with gr.Accordion("SnapRef MOSS", open=False, elem_id="snapref-character"):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sr-enable")
-                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.1.1</span>')
-            mode = gr.Radio(["Character", "Style", MIX, MULTI], value="Character", label="Mode", elem_id="sr-mode")
+                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.2.0</span>')
+            mode = gr.Radio(["Character", "Style", MIX, MULTI, ADV], value="Character", label="Mode", elem_id="sr-mode")
             hint = gr.Markdown(guidance("Character"), elem_id="sr-guidance")
-            def slot(label, key, height=210):
-                return gr.Image(label=label, type="pil", image_mode="RGBA", format="png",
-                                sources=["upload", "clipboard"], height=height, min_width=165, elem_id=key)
+            weights, roles = {}, []
+
+            def slot(label, key, height=210, index=None):
+                ref = gr.Image(label=label, type="pil", image_mode="RGBA", format="png",
+                               sources=["upload", "clipboard"], height=height, min_width=165, elem_id=key)
+                if index is not None:
+                    roles.append(gr.Radio(list(ROLES), value=DEFAULT_ROLES[index], label=f"Role {index+1}",
+                                          visible=False, elem_id=f"sr-role-{index+1}", elem_classes=["sr-role"]))
+                weights[key[3:]] = gr.Slider(0, 2, value=1., step=.05, label="Picture weight",
+                                             elem_id=key + "-weight", elem_classes=["sr-weight"])
+                # Forge persists controls by label, which would link all picture weights.
+                weights[key[3:]].do_not_save_to_config = True
+                return ref
 
             with gr.Row():
                 with gr.Column(min_width=190, elem_id="sr-primary"):
-                    image = slot("Character reference", "sr-image")
+                    image = slot("Character reference", "sr-image", index=0)
                     strength = gr.Slider(0, 2, value=1, step=.05, label="Strength", elem_id="sr-strength")
                 with gr.Column(min_width=190, visible=False) as second_column:
                     person2 = slot("Character 2", "sr-person2")
                     conversation = gr.Button("Conversation", elem_id="sr-conversation", size="sm")
                     gr.HTML('<div class="sr-help">Character 0.75 · Fidelity 1 · Optional style 0.85</div>')
                 with gr.Column(min_width=190, visible=False) as style_column:
-                    style_image = slot("Style reference", "sr-style")
+                    with gr.Column(min_width=160, elem_id="sr-fixed-style") as fixed_style:
+                        style_image = slot("Style reference", "sr-style")
+                    with gr.Column(visible=False, elem_id="sr-advanced") as advanced_controls:
+                        gr.HTML('<div class="sr-mix-title">Reference settings</div>')
+                        separate = gr.Checkbox(label="Separate characters", value=False, elem_id="sr-separate")
+                        gr.Markdown("Off combines views of one person. On uses one identity per Character or Both card. Describe each position in the prompt.")
+                        gr.Markdown("Weight 1 is neutral. Zero skips a picture. The highest active weight also scales its role.")
+                        reset_weights = gr.Button("Reset picture weights", size="sm", elem_id="sr-reset-weights")
                     style_strength = gr.Slider(0, 2, value=BLEND[2], step=.05, label="Style strength",
                                                elem_id="sr-style-strength")
             with gr.Row():
@@ -198,7 +195,8 @@ class Script(scripts.Script):
                     reset = gr.Button("Reset sliders", size="sm")
             with gr.Column(visible=False, elem_id="sr-finish") as shared_panel:
                 with gr.Row():
-                    shared_image = slot("Shared style (optional)", "sr-shared", 145)
+                    with gr.Column(min_width=175):
+                        shared_image = slot("Shared style (optional)", "sr-shared", 145)
                     with gr.Column(min_width=180):
                         shared_strength = gr.Slider(0, 2, value=.85, step=.05,
                                                     label="Shared style strength", elem_id="sr-shared-strength")
@@ -206,22 +204,29 @@ class Script(scripts.Script):
             with gr.Column(visible=False) as people_panel:
                 with gr.Accordion("More characters · optional", open=False):
                     with gr.Row():
-                        person3 = slot("Character 3", "sr-person3", 150)
-                        person4 = slot("Character 4", "sr-person4", 150)
+                        with gr.Column(min_width=175):
+                            person3 = slot("Character 3", "sr-person3", 150)
+                        with gr.Column(min_width=175):
+                            person4 = slot("Character 4", "sr-person4", 150)
                     gr.Markdown("Loaded portraits remain active when collapsed.")
                     clear_people = gr.Button("Clear characters 3 and 4", size="sm")
                     clear_people.click(lambda: (None, None), outputs=[person3, person4], queue=False)
             with gr.Column(visible=False) as mixed_views:
                 with gr.Accordion("Additional references · one per role", open=False):
                     with gr.Row():
-                        char_extra = slot("Extra character view", "sr-char-extra", 160)
-                        style_extra = slot("Extra style example", "sr-style-extra", 160)
+                        with gr.Column(min_width=175):
+                            char_extra = slot("Extra character view", "sr-char-extra", 160)
+                        with gr.Column(min_width=175):
+                            style_extra = slot("Extra style example", "sr-style-extra", 160)
                     clear_mix = gr.Button("Clear both extras", size="sm")
                     clear_mix.click(lambda: (None, None), outputs=[char_extra, style_extra], queue=False)
             with gr.Accordion("Additional references", open=False, elem_id="sr-views") as single_views:
-                gr.Markdown("These slots apply to single modes only. Loaded images stay active when collapsed.")
+                gr.Markdown("Shared by Character, Style and Advanced Mix. Loaded images stay active when collapsed.")
                 with gr.Row():
-                    extras = [slot(f"Reference {i}", f"sr-view-{i}", 175) for i in range(2, 5)]
+                    extras = []
+                    for i in range(2, 5):
+                        with gr.Column(min_width=180, elem_classes=["sr-extra"]):
+                            extras.append(slot(f"Reference {i}", f"sr-view-{i}", 175, index=i-1))
                 clear = gr.Button("Clear extra references", size="sm")
                 clear.click(lambda: (None, None, None), outputs=extras, queue=False)
             status = gr.Markdown(panel_status(False, None, 1), elem_id="sr-status")
@@ -230,29 +235,39 @@ class Script(scripts.Script):
             sliders = [strength, fidelity, style_strength]
             mode.change(switch_mode, [mode, previous, *sliders],
                         [hint, style_column, single_views, mixed_views, image, *sliders,
-                         identity, soft, reset, previous, second_column, shared_panel, people_panel], queue=False)
+                         identity, soft, reset, previous, second_column, shared_panel, people_panel,
+                         fixed_style, advanced_controls, *roles], queue=False)
             identity.click(lambda: IDENTITY, outputs=sliders, queue=False)
             soft.click(lambda: (.5, 1.), outputs=[strength, fidelity], queue=False)
             conversation.click(lambda: (.75, 1., .85), outputs=[strength, fidelity, shared_strength], queue=False)
-            reset.click(lambda m: (*defaults(m), .85 if m == MULTI else gr.update()),
-                        inputs=mode, outputs=[*sliders, shared_strength], queue=False)
             multi_inputs = [person2, person3, person4, shared_image, shared_strength]
-            inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras, *multi_inputs]
+            weight_inputs = [weights[k] for k in SLOTS]
+            def reset_mode(m):
+                # Weights follow the image. Clear only the slots used by this mode.
+                slots = {"Character": (0, 1, 2, 3), "Style": (0, 1, 2, 3), ADV: (),
+                         MIX: (0, 4, 5, 6), MULTI: (0, 7, 8, 9, 10)}
+                values = [1. if i in slots[m] else gr.update() for i in range(len(SLOTS))]
+                return (*defaults(m), .85 if m == MULTI else gr.update(), *values)
+
+            reset.click(reset_mode, inputs=mode, outputs=[*sliders, shared_strength, *weight_inputs], queue=False)
+            reset_weights.click(lambda: (1.,) * 4, outputs=weight_inputs[:4], queue=False)
+            options = [*weight_inputs, *roles, separate]
+            inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras, *multi_inputs, *options]
             for component in inputs:
                 component.change(panel_status, inputs, status, queue=False)
-        return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs]
+        return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs, *options]
 
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=None, fidelity=1.,
                                       view2=None, view3=None, view4=None, mode="Character", style_image=None,
                                       style_strength=BLEND[2], char_extra=None, style_extra=None, person2=None,
-                                      person3=None, person4=None, shared_image=None, shared_strength=.85, **kwargs):
+                                      person3=None, person4=None, shared_image=None, shared_strength=.85, *options, **kwargs):
         if self.is_img2img:
             mode = "Style"
         if mode == "Mix":
             mode = MIX
         if strength is None:
             strength = defaults(mode)[0]
-        if not enabled or (strength == 0 and (mode != MIX or style_strength == 0)):
+        if not enabled or (strength == 0 and (mode not in (MIX, ADV) or style_strength == 0)):
             return
         objects = p.sd_model.forge_objects
         try:
@@ -261,9 +276,11 @@ class Script(scripts.Script):
                     raise ValueError("SnapRef Style requires whole-image img2img. Remove the mask or disable SnapRef.")
                 if shared.opts.moss_do_reference != "Disable":
                     raise ValueError("Set [Moss-Image] Reference Method to Disable for SnapRef img2img.")
-            groups = sources(mode, image, strength, (view2, view3, view4), style_image,
-                             style_strength, char_extra, style_extra, (person2, person3, person4),
-                             shared_image, shared_strength)
+            images = (image, view2, view3, view4, style_image, char_extra, style_extra,
+                      person2, person3, person4, shared_image)
+            groups = resolve(mode, images, strength, style_strength, shared_strength, options)
+            if not groups:
+                return
             from snapref_moss import engine
             dm = objects.unet.model.diffusion_model
             if not isinstance(dm, engine.moss.MOSSImage):
@@ -276,24 +293,21 @@ class Script(scripts.Script):
             if problem:
                 raise ValueError(problem)
             branches, digests, grids, roles = [], [], [], []
-            for name, gain, images in groups:
-                if not gain:
-                    continue
-                if images[0] is None:
-                    raise ValueError(f"Add a {name.lower()} reference or set its strength to zero.")
+            prepared = {}
+            for name, gain, cards in groups:
                 latents = []
-                for value in images:
-                    if value is None:
-                        continue
-                    rgb = picture(value)
-                    digest = hashlib.sha256(str(rgb.size).encode() + rgb.tobytes()).hexdigest()
-                    latent = engine.prepare(objects.vae, rgb)
+                for card in cards:
+                    if card.slot not in prepared:
+                        rgb = picture(card.image)
+                        digest = hashlib.sha256(str(rgb.size).encode() + rgb.tobytes()).hexdigest()
+                        prepared[card.slot] = (engine.prepare(objects.vae, rgb), digest[:16])
+                    latent, digest = prepared[card.slot]
                     latents.append(latent)
-                    digests.append(digest[:16])
+                    digests.append(digest)
                     grids.append(f"{latent.shape[-1]}x{latent.shape[-2]}")
                     roles.append(name)
-                branches.append((name, latents, gain))
-            banks = [z for _, group, _ in branches for z in group]
+                branches.append((name, latents, gain, [card.weight for card in cards]))
+            banks = [z for _, group, _, _ in branches for z in group]
             extra = sum(z.shape[-2] * z.shape[-1] for z in banks[1:])
             # Leave headroom for the full Style adapter and the second read.
             reserve = 2 * 1024**3 if "Style" in roles else 0
@@ -311,11 +325,17 @@ class Script(scripts.Script):
                 "SnapRef grid": "+".join(grids), "SnapRef views": len(banks),
                 "SnapRef background": "keep",
             })
+            if not self.is_img2img:
+                active = {c.slot: c for _, _, cards in groups for c in cards}
+                p.extra_generation_params["SnapRef cards"] = " + ".join(
+                    f"{slot} {active[slot].role} {active[slot].weight:g}" for slot in SLOTS if slot in active)
+                if mode == ADV:
+                    p.extra_generation_params["SnapRef separate"] = bool(len(options) == 16 and options[-1])
             if mode == MULTI:
                 p.extra_generation_params.update({"SnapRef character strength": strength,
                                                   "SnapRef characters": len(groups[0][2]),
                                                   "SnapRef style strength": shared_strength if "Style" in roles else 0})
-            elif mode == MIX:
+            elif mode in (MIX, ADV):
                 p.extra_generation_params.update({"SnapRef character strength": strength,
                                                   "SnapRef style strength": style_strength,
                                                   "SnapRef roles": "+".join(roles)})

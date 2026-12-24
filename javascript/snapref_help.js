@@ -27,6 +27,8 @@
                 "Raise this to borrow more linework, shading and color from the style reference. Lower it if the outfit changes. Zero ignores the style images."
             ]
         };
+        help["Advanced Mix"] = help["Character + Style"];
+        const weightHelp = "1 is neutral. Zero skips this picture. Relative weights balance pictures in a role. The highest active weight multiplies the strength of that role. Both applies the weight to both roles.";
         const guide = document.createElement("details");
         guide.className = "sr-balance";
         guide.innerHTML = '<summary>Balancing character and style</summary>' +
@@ -74,10 +76,13 @@
             }
             if (hint && !guide.isConnected) hint.after(guide);
             if (hint && !bleed.isConnected) hint.after(bleed);
-            bleed.hidden = mode !== "Multiple Characters";
-            guide.hidden = mode !== "Character + Style";
-            ["strength", "fidelity", "style-strength", "shared-strength"].forEach((id, index) => {
-                const label = panel.querySelector((restyle ? "#sri-" : "#sr-") + id + " .head label");
+            bleed.hidden = mode !== "Multiple Characters" && !(mode === "Advanced Mix" && panel.querySelector("#sr-separate input:checked"));
+            guide.hidden = !["Character + Style", "Advanced Mix"].includes(mode);
+            const sliders = ["strength", "fidelity", "style-strength", "shared-strength"];
+            const controls = sliders.map(id => panel.querySelector((restyle ? "#sri-" : "#sr-") + id));
+            controls.push(...panel.querySelectorAll(".sr-weight"));
+            controls.forEach((control, index) => {
+                const label = control?.querySelector(".head label");
                 if (!label) return;
                 let button = label.parentElement.querySelector(".sr-info");
                 if (!button) {
@@ -89,12 +94,12 @@
                     button.onblur = button.onmouseleave = close;
                     label.after(button);
                 }
-                button.dataset.help = help[mode][index] || "";
+                button.dataset.help = index >= sliders.length ? weightHelp : help[mode][index] || "";
                 button.setAttribute("aria-label", "About " + label.textContent.trim());
             });
         }
         panel.addEventListener("change", e => {
-            if (e.target.closest("#sr-mode")) { close(); refresh(); }
+            if (e.target.closest("#sr-mode, #sr-separate")) { close(); refresh(); }
         });
         document.addEventListener("keydown", e => { if (active && e.key === "Escape") close(); });
         window.addEventListener("scroll", () => {

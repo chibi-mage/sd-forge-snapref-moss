@@ -90,3 +90,30 @@
 }
 
 #snapref-restyle.sr-inactive {display:none!important}
+
+#snapref-character {
+  & #sr-mode label {padding-inline:9px}
+  & .sr-extra, & .gradio-column:has(> #sr-advanced) {
+    padding:12px; background:var(--sr-card); border:1px solid var(--sr-line); border-radius:12px;
+  }
+  & .sr-extra {padding:8px;min-width:208px!important}
+  & .gradio-accordion > div > .gap {padding-bottom:10px;gap:10px!important}
+  & .sr-role > span {position:absolute;clip-path:inset(50%);width:1px;height:1px}
+  & .sr-role .wrap:has(label) {display:flex;gap:4px;margin-block:3px 10px}
+  & .sr-role label {flex:auto;justify-content:center;min-width:0;border-radius:8px;padding:6px 3px;border:1px solid var(--sr-line);background:var(--sr-well)}
+  & .sr-role label input {position:absolute;clip-path:inset(50%);width:1px;height:1px}
+  & .sr-role label span {font-size:12px;margin:0}
+  & .sr-role label:has(input:checked) {background:var(--sr-wash);border-color:var(--sr-accent)}
+  & .sr-role label:has(input:checked) span, & .sr-role label:hover span {color:var(--sr-accent)}
+  & .sr-role label:has(input:focus-visible) {outline:2px solid var(--sr-accent);outline-offset:-4px}
+  & .sr-weight .head label span {color:var(--sr-muted);font-size:12px}
+  & .sr-weight .head input[type=number] {width:56px;min-width:46px}
+  & .sr-weight:has(+ .gradio-slider) {padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--sr-line)}
+  & #sr-advanced {gap:14px;justify-content:center}
+  & .sr-mix-title {font-weight:600;color:var(--sr-accent)}
+  & #sr-status {padding:9px 12px!important}
+  & #sr-views .gradio-row {margin-block:10px}
+}
+@container (max-width:720px) {
+  #snapref-character .sr-extra {min-width:100%!important}
+}

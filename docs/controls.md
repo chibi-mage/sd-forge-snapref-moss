@@ -11,12 +11,27 @@ Open **txt2img → SnapRef MOSS**, check **Enable**, then choose one mode. Drop 
 
 **Enable** controls all modes. Turning it off bypasses SnapRef and keeps your images loaded. The primary image carries over between modes. In combined mode it serves as the character even if it was previously used for Style. Replace it if needed. Hidden slots from other modes are ignored. The background stays visible and transparency becomes white.
 
-Open **Additional references** to add up to three more images in a single mode, or one extra per role in combined mode. Each active role needs its primary image. Each view is encoded independently at its own fitted size, with equal weight per key. Each extra full-size view adds about 1 GiB of KV data plus working memory. Clearing extras preserves the primary images. Collapsing the section leaves its images active.
+Open **Additional references** to add up to three more images in a single mode, or one extra per role in combined mode. A primary image is required for each active role unless its weight is zero. By default, each view uses its own fitted size and equal weight per key. Each extra full-size view adds about 1 GiB of KV data plus working memory. Clearing extras preserves the primary images. Collapsing the section leaves its images active.
 
 - In Character or Style alone, start with both sliders at 1. Describe the visible outfit, hair, expression and camera angle.
 - In either standalone mode, **More freedom** sets strength to 0.5 and fidelity to 1. Try this if the portrait dominates the pose. It can also weaken costume and hair details.
 - **Fidelity** controls how selectively the reference guides the positive branch under CFG. Lower it for a looser match. **Reset sliders** restores the standalone defaults.
 - Uncheck the box or set all active strengths to zero for plain generation. Output metadata records the active settings, view count, grids and short RGB digests in slot order. Supply the same images again to reproduce a run.
+
+## Advanced Mix and picture weights
+
+**Picture weight** is available in every txt2img mode. Start at **1**. Reduce a secondary view to **0.5** if it overrides the main outfit. Set it to **0** to ignore it without clearing the upload. Weights range from 0 to 2. Whole-image img2img keeps its single Style input.
+
+**Advanced Mix** gives each of four pictures its own role. Try this first.
+
+1. Put the pilot portrait in Reference 1 as **Character**. Set Reference 2 to **Style** and add the knight.
+2. Add a second pilot angle in Reference 3 as **Character**. Start at Character **0.5**, Style **0.85**, Fidelity **1**.
+3. Leave **Separate characters** off to combine views. Turn it on for distinct people, with one Character or Both picture per person. Describe positions in the prompt.
+4. Try **Both** to use a single picture for identity and finish. It counts twice when both strengths are active. For repeatable results keep the same slot arrangement. Uploading the picture twice in separate roles can give a slightly different render. Two Both images fill all four reads. Zeroing a role strength frees its reads. Check the status line before generating.
+
+Weights change the balance within a role. The largest active weight in each role also multiplies that role's strength. With Character strength 0.5 and weights 1 and 0.5, the effective strength stays 0.5. With weights 2 and 1 the balance stays the same and the effective strength rises to 1. For a Both picture the same weight participates in each role. To adjust each role independently use the strength sliders.
+
+The first image and its weight carry across modes. Character, Style and Advanced Mix also share the three extra views and their weights. Collapsed views remain active. **Reset picture weights** restores the four Advanced Mix weights to 1. Switching a role or lowering a weight can still change the framing, expression or clothing. Character can also carry style.
 
 ## Multiple Characters
 

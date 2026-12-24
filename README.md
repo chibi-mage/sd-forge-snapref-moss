@@ -37,6 +37,8 @@ Start with **768 × 1024**, batch size **1**, Hires. fix off and Fidelity **1**.
 - **Style** — Replace the primary image with the knight and keep the pilot prompt. Start at **1**. Lower strength if the knight’s features carry over.
 - **Character + Style** — Put the pilot on the left and the knight on the right. Start with the default **0.5 / 0.85**. Try **Identity focused** at **1 / 0.35** if the pilot loses distinctive features. Each role can take a second image.
 
+- **Advanced Mix** — Assign Character, Style or Both to each picture. Try two views of the pilot at weights **1** and **0.5** plus the knight as Style at **1**. Leave **Separate characters** off for multiple views of one person. [Picture weights and limits](docs/controls.md#advanced-mix-and-picture-weights)
+
 The primary slot carries over when you switch modes. Collapsing additional views keeps them active. Uncheck **Enable** to compare with plain MOSS or before switching checkpoints.
 
 ## Multiple Characters

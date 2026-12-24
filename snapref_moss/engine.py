@@ -2,6 +2,7 @@
 """Up to four Character and Style references per Forge request. No global model patches."""
 from functools import partial
 import logging
+import math
 
 import torch
 
@@ -60,7 +61,7 @@ def prepare(vae, picture):
     return latent.cpu()
 
 
-def encode(dm, latents, weights, device, dtype, strength, fidelity, mode):
+def encode(dm, latents, weights, device, dtype, strength, fidelity, mode, picture_weights):
     # Equivalent to Forge's preprocess_refs with the adapter's read deltas
     # and time-embedding role. Keep all changes local to the reference pass.
     # v4 exports the Style factors at the root and the Character subset separately.
@@ -109,7 +110,13 @@ def encode(dm, latents, weights, device, dtype, strength, fidelity, mode):
         start += sizes[j]
     cache = rt.RefCache(kv, sizes, ad.heads, [ad.dim // ad.heads // 4] * 4)
     log.info("SnapRef encoded %d keys", cache.total)
-    return rt._Run(ForgeOps, cache, draw, ad.lam.to(device) * strength, None, 0, 1 - fidelity)
+    # Match SnapRef 4.1.0 with explicit roles. Bias each key, not each latent.
+    bias = None
+    if len(set(picture_weights)) > 1:
+        bias = torch.cat([torch.full((n,), math.log(w), dtype=torch.float32)
+                          for n, w in zip(sizes, picture_weights)]).to(device)
+    gain = strength * max(picture_weights)
+    return rt._Run(ForgeOps, cache, draw, ad.lam.to(device) * gain, bias, 0, 1 - fidelity)
 
 
 def read_block(layer, run, args, extra):
@@ -152,9 +159,9 @@ class Session:
         if run is None:
             # ComfyUI Mix independently normalizes the two reads. The primary
             # run owns row selection and the optional style run owns its own KV.
-            for name, latents, strength in self.branches:
+            for name, latents, strength, picture_weights in self.branches:
                 branch = encode(dm, latents, self.weights, args["input"].device,
-                                fn.__self__.computation_dtype, strength, self.fidelity, name)
+                                fn.__self__.computation_dtype, strength, self.fidelity, name, picture_weights)
                 if run is None:
                     run = branch
                 else:
