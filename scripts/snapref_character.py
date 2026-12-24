@@ -24,11 +24,11 @@ SINGLE = (1., 1., BLEND[2])
 
 def guidance(mode):
     if mode == MULTI:
-        return ("Use one portrait per person. Name each side, hair and outfit in the prompt. "
-                "For conversation, try “pilot on the left facing right, knight on the right facing left, "
-                "their eyes meet.” Upload order does not assign positions.")
+        return ("Use one portrait per person. Describe positions and outfits in the prompt. "
+                "Try “pilot on the left, knight on the right, "
+                "their eyes meet.” Upload order does not assign sides.")
     if mode == MIX:
-        return "Left guides identity and clothing. Right guides rendering. Set either strength to zero to ignore that side."
+        return "Character guides identity and clothing. Style guides rendering. Set either strength to zero to skip it."
     if mode == "Style":
         return "Guide linework, shading and color. Describe the subject in your prompt. Details from the reference can carry over."
     return "Guide identity and clothing. Use one person across all views and describe the new pose in your prompt."
@@ -106,7 +106,7 @@ def switch_mode(mode, previous, strength, fidelity, style_strength):
     mix = mode == MIX
     multi = mode == MULTI
     return (guidance(mode), gr.update(visible=mix), gr.update(visible=not (mix or multi)),
-            gr.update(visible=mix), gr.update(label="Character 1" if multi else "Character reference" if mix else "Primary reference"),
+            gr.update(visible=mix), gr.update(label="Character 1" if multi else f"{mode if not mix else 'Character'} reference"),
             gr.update(label="Character strength" if mix or multi else "Strength", value=primary),
             shared, style, gr.update(visible=mix), gr.update(visible=not (mix or multi)),
             gr.update(value="Reset to blend" if mix else "Reset sliders"), (mode, saved),
@@ -143,13 +143,13 @@ class Script(scripts.Script):
         with gr.Accordion("SnapRef MOSS · Style transfer", open=False, elem_id="snapref-restyle"):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sri-enable")
-                gr.HTML('<span class="sr-tag">MOSS BASE &nbsp; / &nbsp; WHOLE IMAGE</span>')
+                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.1.0</span>')
             gr.Markdown("Put the **original** in img2img above and a **style example** below. "
                         "Set **[Moss-Image] Reference Method** to **Disable**.")
             with gr.Row():
                 image = gr.Image(label="Style reference", type="pil", image_mode="RGBA", format="png",
                                  sources=["upload", "clipboard"], height=240, min_width=200, elem_id="sri-image")
-                with gr.Column(min_width=200):
+                with gr.Column(min_width=200, elem_id="sri-controls"):
                     strength = gr.Slider(0, 2, value=1, step=.05, label="Style strength", elem_id="sri-strength")
                     fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity", elem_id="sri-fidelity")
                     reset = gr.Button("Reset style sliders", size="sm")
@@ -171,7 +171,7 @@ class Script(scripts.Script):
         with gr.Accordion("SnapRef MOSS", open=False, elem_id="snapref-character"):
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id="sr-enable")
-                gr.HTML('<span class="sr-tag">MOSS BASE &nbsp; / &nbsp; v4</span>')
+                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.1.0</span>')
             mode = gr.Radio(["Character", "Style", MIX, MULTI], value="Character", label="Mode", elem_id="sr-mode")
             hint = gr.Markdown(guidance("Character"), elem_id="sr-guidance")
             def slot(label, key, height=210):
@@ -179,8 +179,8 @@ class Script(scripts.Script):
                                 sources=["upload", "clipboard"], height=height, min_width=165, elem_id=key)
 
             with gr.Row():
-                with gr.Column(min_width=190):
-                    image = slot("Primary reference", "sr-image")
+                with gr.Column(min_width=190, elem_id="sr-primary"):
+                    image = slot("Character reference", "sr-image")
                     strength = gr.Slider(0, 2, value=1, step=.05, label="Strength", elem_id="sr-strength")
                 with gr.Column(min_width=190, visible=False) as second_column:
                     person2 = slot("Character 2", "sr-person2")
@@ -192,11 +192,11 @@ class Script(scripts.Script):
                                                elem_id="sr-style-strength")
             with gr.Row():
                 fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity", elem_id="sr-fidelity")
-                with gr.Column(min_width=155):
+                with gr.Column(min_width=155, elem_id="sr-presets"):
                     soft = gr.Button("More freedom", size="sm")
                     identity = gr.Button("Identity focused", visible=False, size="sm", elem_id="sr-identity")
                     reset = gr.Button("Reset sliders", size="sm")
-            with gr.Column(visible=False) as shared_panel:
+            with gr.Column(visible=False, elem_id="sr-finish") as shared_panel:
                 with gr.Row():
                     shared_image = slot("Shared style (optional)", "sr-shared", 145)
                     with gr.Column(min_width=180):
@@ -225,7 +225,7 @@ class Script(scripts.Script):
                 clear = gr.Button("Clear extra references", size="sm")
                 clear.click(lambda: (None, None, None), outputs=extras, queue=False)
             status = gr.Markdown(panel_status(False, None, 1), elem_id="sr-status")
-            gr.HTML('<div class="sr-help">The primary image stays loaded across modes. Transparent areas become white.</div>')
+            gr.HTML('<div class="sr-help">The first image carries across modes. Transparency becomes white.</div>')
             previous = gr.State(("Character", {}))
             sliders = [strength, fidelity, style_strength]
             mode.change(switch_mode, [mode, previous, *sliders],

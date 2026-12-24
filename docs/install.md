@@ -6,7 +6,18 @@
 
 Use the [Neo branch of Forge](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo). Confirm a normal txt2img generation works using [MOSS Image Base](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base), the Qwen3.5 9B encoder and Flux2 VAE. The extension does not install those models. The [tested configuration](validation.md#reference-environment) uses the INT8 ConvRot checkpoint and encoder.
 
-## Install the code
+## Install from URL
+
+In **Extensions → Install from URL**, paste this address, leave the other fields blank and click **Install**.
+
+```text
+https://github.com/chibi-mage/sd-forge-snapref-moss.git
+```
+
+If Forge reports an existing directory, check **Installed** before adding a second copy. Use a regular folder. A junction outside the Forge data directory can prevent the browser from loading styles and tooltips.
+
+<details>
+<summary>Manual installation if the URL installer is unavailable</summary>
 
 Stop Forge. Open a terminal in the directory containing the active **extensions** folder. For a standard checkout this is the Forge root. If you launch with `--data-dir`, use that directory instead.
 
@@ -15,6 +26,8 @@ git clone https://github.com/chibi-mage/sd-forge-snapref-moss.git extensions/sd-
 ```
 
 If using a source ZIP, extract it so the extension folder directly contains **scripts**, **javascript** and **snapref_moss**. An extra nested repository folder can prevent discovery.
+
+</details>
 
 ## Install the adapter
 
@@ -47,7 +60,7 @@ b8ab715273184e04524ac20be11fde44883d8a54acb3a330a5953fae3584eae9
 
 ## Confirm a first generation
 
-1. Start Forge and select the checkpoint, encoder and VAE. Open **txt2img → SnapRef MOSS**. The panel starts disabled.
+1. Click **Extensions → Installed → Apply and restart UI**. If the button reads **Apply and quit**, relaunch Forge after it closes. Select the checkpoint, encoder and VAE. Open **txt2img → SnapRef MOSS**. The panel starts disabled.
 2. Use the [pilot prompt](recipes.md#pilot-portrait) at 768 × 1024 with seed 197162, batch one and Hires. fix off. Generate the control.
 3. Enable **Character**, upload the [pilot portrait](examples/pilot.png) and keep Strength and Fidelity at 1. The status should read **Ready** with one reference. Generate again without changing the prompt or seed.
 4. Inspect the freckles, bangs and scarf against the control. In the generation information look for **SnapRef**, the reference digest and the fitted grid. Ready checks the inputs. The render confirms that the selected checkpoint and adapter work together.

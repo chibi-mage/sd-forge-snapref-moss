@@ -22,9 +22,9 @@
                 "One rendering example for the entire scene. Try 0.85 for a strong finish or 0.35 to protect costumes. Empty or zero turns style off."
             ],
             "Character + Style": [
-                "Raise this to recover hair, facial features or clothing from the left reference. Lower it to give the style and pose more room. Zero ignores the character images.",
+                "Raise this to recover hair, facial features or clothing from the character reference. Lower it to give the style and pose more room. Zero ignores the character images.",
                 "Shared by both references. At 1, only the positive prompt gets guidance. Lower values can loosen both matches under CFG. Use the strength sliders to change their balance.",
-                "Raise this to borrow more linework, shading and color from the right reference. Lower it if the outfit changes. Zero ignores the style images."
+                "Raise this to borrow more linework, shading and color from the style reference. Lower it if the outfit changes. Zero ignores the style images."
             ]
         };
         const guide = document.createElement("details");
@@ -37,7 +37,7 @@
         tip.setAttribute("role", "tooltip");
         tip.hidden = true;
         document.body.append(tip);
-        let active;
+        let active, anchor;
         function close() {
             active?.removeAttribute("aria-describedby");
             active = null;
@@ -50,6 +50,7 @@
             tip.hidden = false;
             button.setAttribute("aria-describedby", tip.id);
             const r = button.getBoundingClientRect();
+            anchor = r;
             tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + (r.width - tip.offsetWidth) / 2)) + "px";
             tip.style.top = (r.top > tip.offsetHeight + 12 ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + "px";
         }
@@ -66,6 +67,11 @@
             const mode = restyle ? "Style" : panel.querySelector("#sr-mode input:checked")?.value;
             const hint = panel.querySelector("#sr-guidance");
             if (!help[mode]) return;
+            const status = panel.querySelector(restyle ? "#sri-status" : "#sr-status");
+            if (status) {
+                const text = status.textContent.trim();
+                status.dataset.state = text.startsWith("Off") ? "off" : text.startsWith("Ready") ? "ready" : "check";
+            }
             if (hint && !guide.isConnected) hint.after(guide);
             if (hint && !bleed.isConnected) hint.after(bleed);
             bleed.hidden = mode !== "Multiple Characters";
@@ -91,9 +97,13 @@
             if (e.target.closest("#sr-mode")) { close(); refresh(); }
         });
         document.addEventListener("keydown", e => { if (active && e.key === "Escape") close(); });
-        window.addEventListener("scroll", close, true);
+        window.addEventListener("scroll", () => {
+            if (!active) return;
+            const rect = active.getBoundingClientRect();
+            if (rect.x !== anchor.x || rect.y !== anchor.y) close();
+        }, true);
         window.addEventListener("resize", close);
-        new MutationObserver(refresh).observe(panel, {childList: true, subtree: true});
+        new MutationObserver(refresh).observe(panel, {childList: true, characterData: true, subtree: true});
         refresh();
     }
     function init() {

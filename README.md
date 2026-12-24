@@ -12,16 +12,16 @@ Use a portrait to keep a character recognizable, borrow the rendering style of a
 
 ## Install
 
-Start with a working **MOSS Image Base** generation in Forge Neo. The tested setup used [Forge Neo 2.31](https://github.com/Haoming02/sd-webui-forge-classic/commit/2900d5948a17ec993075fb810a695ce4f674bd0c), MOSS Image Base INT8 ConvRot, Qwen3.5 9B INT8 ConvRot and Flux2 VAE.
+Once **MOSS Image Base** works in Forge Neo with Qwen3.5 9B and Flux2 VAE, you need just one extra model file.
 
-1. Stop Forge. In a terminal at the Forge data directory, run the command below. If you use a custom `--data-dir`, run it there.
+1. In **Extensions → Install from URL**, paste the link below and click **Install**. Leave the branch and directory blank.
 
-   ```sh
-   git clone https://github.com/chibi-mage/sd-forge-snapref-moss.git extensions/sd-forge-snapref-moss
+   ```text
+   https://github.com/chibi-mage/sd-forge-snapref-moss.git
    ```
 
-2. Download [snapref_moss_v4_fp8.safetensors](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/05ca53f158e86d431da232d251ebda0e8f11b16b/snapref_moss_v4_fp8.safetensors). Create **snapref_moss** inside your active models directory and put the file there. A custom `--model-ref` points directly to that models directory.
-3. Start Forge and select the MOSS checkpoint, Qwen encoder and Flux2 VAE. Open **txt2img → SnapRef MOSS** and check **Enable**. If the adapter is missing, the panel shows the path it expects.
+2. Download [snapref_moss_v4_fp8.safetensors](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/05ca53f158e86d431da232d251ebda0e8f11b16b/snapref_moss_v4_fp8.safetensors) from [SnapRef on Hugging Face](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4). Create **`models/snapref_moss/`** and put the file inside. Using `--model-ref`? Use `<model-ref>/snapref_moss/` instead.
+3. Click **Extensions → Installed → Apply and restart UI**. Open **txt2img → SnapRef MOSS**, check **Enable** and drop in a portrait.
 
 [Folder layout, checksum and troubleshooting](docs/install.md)
 
