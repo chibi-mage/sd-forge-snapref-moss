@@ -24,7 +24,10 @@ def from_info(params):
 
 
 def recipe(params):
-    mode = params["SnapRef"].removesuffix(" v4 FP8")
+    mode, _, precision = params["SnapRef"].rpartition(" v4 ")
+    bg = params.get("SnapRef background", "keep").capitalize()
+    if precision not in ("FP8", "FP32") or bg not in ("Keep", "Transparency", "Remove", "Manual"):
+        raise ValueError
     indices = LAYOUTS[mode]
     ids = params["SnapRef reference"].split("+")
     if not 1 <= len(ids) <= 4 or any(not re.fullmatch("[0-9a-f]{16}", x) for x in ids):
@@ -63,7 +66,7 @@ def recipe(params):
     for i in indices:
         if slots[i] is None and not (i == 0 and mode != ADV or i == 4 and mode == MIX):
             weights[i] = 1.
-    return dict(format=FORMAT, mode=mode, levels=[c, fidelity, s if mode != MULTI else .85,
+    return dict(adapter=precision, background=bg, format=FORMAT, mode=mode, levels=[c, fidelity, s if mode != MULTI else .85,
                 s if mode == MULTI else .85, scale], roles=labels if mode == ADV else [],
                 separate=split, weights=[weights[i] for i in indices],
                 hashes=[found.get(SLOTS[i]) for i in indices])

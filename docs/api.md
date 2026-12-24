@@ -3,7 +3,7 @@
 Start Forge with `--api` and select the MOSS checkpoint, text encoder and VAE first. Use base64 image bytes or a data URL. Local file paths are unsupported.
 
 
-For `/sdapi/v1/img2img`, supply the original in `init_images` and the style example in argument 2. The four script arguments are enable, style image, strength and fidelity. The API key is shared with txt2img. The img2img panel only applies Style.
+For `/sdapi/v1/img2img`, supply the original in `init_images` and the style example in argument 2. The legacy four arguments select Style. To use another mode, pass the same arguments as txt2img with the mode at position 8. Omitted modes default to Character on txt2img and Style on img2img.
 
     {
       "init_images": ["<base64 original>"],
@@ -43,7 +43,7 @@ For Multiple Characters, keep the same txt2img script key. Argument 2 is the fir
       "SnapRef Character": {"args": [true, "<person 1>", 0.75, 1.0, null, null, null, "Multiple Characters", null, 0.85, null, null, "<person 2>", null, null, "<style>", 0.85]}
     }
 
-## Optional txt2img arguments in v1.2.0
+## Optional arguments in v1.2.0
 
 Positions below are **one-based**. Arguments 1–17 keep their previous order. Omit trailing options to use their defaults. Send numeric weights from 0 to 2, using 1 for unused placeholders.
 
@@ -70,6 +70,20 @@ Each active Both input counts as one read for each enabled role. Maximum four re
 
 ## Global strength in v1.3.0
 
-Optional txt2img argument **34** (one-based) is a number from 0 to 2. Its default is 1. Append it immediately after the Separate characters flag in the complete v1.2.0 example. At 0 the adapter is bypassed. At 0.5 all active role gains are halved. Existing shorter calls keep their argument order. The four img2img arguments are unchanged.
+Optional argument **34** (one-based) is a number from 0 to 2. Its default is 1. Append it immediately after the Separate characters flag in the complete v1.2.0 example. At 0 the adapter is bypassed. At 0.5 all active role gains are halved. Existing shorter calls keep their argument order. The original four img2img arguments keep their positions.
 
 The reference library is browser-local. For API jobs, continue sending pictures and settings directly. A preset name alone cannot load pictures into an API request.
+
+## Adapter and masks
+
+Append optional arguments after global strength on either endpoint. Positions are one-based.
+
+| Position | Value |
+| --- | --- |
+| 35 | FP8 (default) or FP32 |
+| 36 | Keep (default), Transparency, Manual or Remove |
+| 37–40 | Primary mask and masks for views 2, 3 and 4 |
+| 41 | Extra character view mask in Character + Style |
+| 42–44 | Masks for people 2, 3 and 4 in Multiple Characters |
+
+Use base64 grayscale PNGs at the reference dimensions, with white marking the area to exclude. Use null placeholders for unused masks. Example suffix starting at position 34 is `[1, "FP8", "Manual", "<base64 mask>"]`. Keep the img2img request itself unmasked. Metadata lists retained keys in read order.

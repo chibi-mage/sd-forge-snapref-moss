@@ -63,14 +63,22 @@ Both images use the pilot in slot 1 and the knight in slot 2. **The prompt chang
 
 Use **Conversation** for facing profiles. It sets Character to **0.75** and optional shared Style to **0.85**. Four slots allow four portraits, or three portraits plus a shared style.
 
-## Whole-image style transfer
+## Adapter and character background
+
+FP8 and Keep are the defaults. See [optional files](docs/install.md#optional-files) for FP32 and local automatic background removal. Transparency and manual masks work without extra downloads.
+
+In **Adapter and character background**, choose **Transparency** for a PNG cutout, **Manual** for separate grayscale masks or **Remove** for automatic segmentation. White excludes and black keeps. [Mask guide](docs/controls.md#character-background)
+
+## Whole-image img2img
+
+All five modes work with a source image. The source guides composition and leaves all four reference reads available. The preset library lives in txt2img.
 
 | Original | Denoising 0.45 | Denoising 0.75 |
 | :---: | :---: | :---: |
 | ![Original pilot looking toward the viewer](docs/examples/original.png) | ![Low denoising preserves framing and softens the face](docs/examples/subtle.png) | ![Higher denoising redraws the scarf, hair and sky](docs/examples/strong.png) |
 
 1. Set **[Moss-Image] Reference Method** to **Disable**. Load the original into standard **img2img** without a mask.
-2. Open **SnapRef MOSS · Style transfer**, enable it and drop the knight into **Style reference**. Keep Strength and Fidelity at **1**.
+2. Open **SnapRef MOSS → Style**, enable it and drop the knight into **Style reference**. Keep Strength and Fidelity at **1**.
 3. Start with Forge denoising at **0.45**. Raise it toward **0.75** to redraw more of the source. At **1** the original composition can disappear.
 
 [Download the inputs and copy the exact prompts](docs/recipes.md)

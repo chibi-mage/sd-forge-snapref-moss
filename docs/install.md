@@ -70,3 +70,16 @@ If the panel is absent, check the folder layout and Forge startup log for script
 ## Update
 
 From a clean extension checkout run `git pull --ff-only`, restart Forge and refresh the browser. Check this page for any change to the adapter filename or checksum.
+
+## Optional files
+
+Place optional weights alongside the default FP8 adapter. Select them in **Adapter and character background**. The extension never downloads weights or installs packages automatically.
+
+| Option | File | SHA-256 |
+| --- | --- | --- |
+| FP32 · 2.91 GB | [snapref_moss_v4.safetensors](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/05ca53f158e86d431da232d251ebda0e8f11b16b/snapref_moss_v4.safetensors) | `0246b96a35a138c0a989f8f4b0cc79a142fad9ba62fe57accea93444f209f33c` |
+| Remove · 176 MB | [isnetis.onnx](https://huggingface.co/skytnt/anime-seg/resolve/main/isnetis.onnx) | `f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99` |
+
+FP32 selects the full adapter export. Forge still computes in its sampling dtype. This setting leaves checkpoint and VAE precision unchanged.
+
+Automatic removal on opaque portraits requires ONNX Runtime with CPU support. If missing, install `onnxruntime` in Forge’s Python environment and restart Forge. All other options work without it.

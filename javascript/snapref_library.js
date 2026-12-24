@@ -112,13 +112,14 @@
             let p = await storage("get",name);
             if (!p.hashes) p = await validate(p);
             p.hashes.forEach((id,i) => {
-                if (wanted.has(id)) matched.set(id,p.pictures[i]);
+                if (wanted.has(id)) matched.set(id,{image:p.pictures[i],mask:p.masks?.[i]});
             });
             if (matched.size === wanted.size) break;
         }
         if (matched.size !== wanted.size)
             throw Error("Missing from saved presets · " + [...wanted].filter(h=>!matched.has(h)).join(", ") + ". No changes made.");
-        recipe.pictures = recipe.hashes.map(h=>matched.get(h)||null);
+        recipe.pictures = recipe.hashes.map(h=>matched.get(h)?.image||null);
+        recipe.masks = recipe.hashes.map(h=>matched.get(h)?.mask||null);
         send({action:"load",png:true,preset:recipe});
     }
     async function writeBatch(entries, remove) {

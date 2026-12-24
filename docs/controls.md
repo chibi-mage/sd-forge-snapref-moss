@@ -9,7 +9,7 @@ Open **txt2img → SnapRef MOSS**, check **Enable**, then choose one mode. Drop 
 
 - **Character + Style** uses separate inputs. Put the character on the left and a rendering example on the right. The default blend uses Character 0.5 and Style 0.85. Choose **Identity focused** for Character 1.0 and Style 0.35 if hair or costume details drift. **Reset to blend** restores the default. Both presets set Fidelity to 1. Each mode remembers its slider values while the panel stays open. Fidelity affects both. Set either strength to zero to ignore that side completely.
 
-**Enable** controls all modes. Turning it off bypasses SnapRef and keeps your images loaded. The primary image carries over between modes. In combined mode it serves as the character even if it was previously used for Style. Replace it if needed. Hidden slots from other modes are ignored. The background stays visible and transparency becomes white.
+**Enable** controls all modes. Turning it off bypasses SnapRef and keeps your images loaded. The primary image carries over between modes. In combined mode it serves as the character even if it was previously used for Style. Replace it if needed. Hidden slots from other modes are ignored. By default the background stays visible and transparency becomes white.
 
 Open **Additional references** to add up to three more images in a single mode, or one extra per role in combined mode. A primary image is required for each active role unless its weight is zero. By default, each view uses its own fitted size and equal weight per key. Each extra full-size view adds about 1 GiB of KV data plus working memory. Clearing extras preserves the primary images. Collapsing the section leaves its images active.
 
@@ -52,11 +52,11 @@ Recovery targets txt2img PNGs with SnapRef card metadata from v1.2.0 or later. O
 
 ## Global strength
 
-Open **Advanced settings**. This txt2img multiplier persists across modes and applies after the role strengths and picture weights. For example, Character 1 and Style 0.8 at global 0.5 give effective strengths of 0.5 and 0.4 with neutral picture weights. Set global strength to 0 for a bypass, 1 for normal operation or up to 2 to amplify both roles. High combined values can distort the result. The mode-specific reset buttons leave global strength alone.
+Open **Advanced settings**. This multiplier persists across modes and applies after the role strengths and picture weights. For example, Character 1 and Style 0.8 at global 0.5 give effective strengths of 0.5 and 0.4 with neutral picture weights. Set global strength to 0 for a bypass, 1 for normal operation or up to 2 to amplify both roles. High combined values can distort the result. The mode-specific reset buttons leave global strength alone.
 
 ## Advanced Mix and picture weights
 
-**Picture weight** is available in every txt2img mode. Start at **1**. Reduce a secondary view to **0.5** if it overrides the main outfit. Set it to **0** to ignore it without clearing the upload. Weights range from 0 to 2. Whole-image img2img keeps its single Style input.
+**Picture weight** is available in every mode. Start at **1**. Reduce a secondary view to **0.5** if it overrides the main outfit. Set it to **0** to ignore it without clearing the upload. Weights range from 0 to 2.
 
 **Advanced Mix** gives each of four pictures its own role. Try this first.
 
@@ -80,13 +80,29 @@ Select **txt2img → SnapRef MOSS → Multiple Characters**. Upload a different 
 - **Reset sliders** restores 1 / 1 / 0.85 and keeps images loaded. Character strength zero bypasses this mode entirely.
 - For ComfyUI Advanced use **Separate characters** with Character mode or Mix, one char role per portrait followed by style if present, style_share -1, global strength 1 and independent strengths. Keep the background and input order unchanged. Review facial features, eyelines and wardrobe individually.
 
+## Character background
+
+Choose an adapter and background separately in each tab. FP8 and Keep are the defaults. A txt2img preset includes both choices and manual masks when Manual is active. PNG Info recovery for masked images needs matching masked pictures in your saved library.
+
+| Setting | Character reads |
+| --- | --- |
+| Keep | Use the whole picture, compositing transparency onto white. |
+| Transparency | Use existing alpha. Opaque pictures keep their full background. |
+| Manual | Upload a same-size grayscale image for at least one active character. White excludes and black keeps. Other portraits use their alpha if present. |
+| Remove | Prefer alpha. On opaque images run [local CPU segmentation](install.md#optional-files). Missing dependencies stop generation. |
+
+Character masks filter the reference after encoding. A 16 × 16 block must average at least 50% foreground to participate. Thin details can disappear. If no foreground remains, check the mask polarity. Style reads the full original, even on a Both card. These controls leave the img2img source and output canvas untouched.
+
 ## Whole-image style transfer
+
+Choose any mode for whole-image img2img. Forge denoising controls how much the original changes. SnapRef strengths adjust the influence of references independently. The following example uses Style.
+
 
 The panel is available only on the standard **img2img** subtab. Switching to Sketch, Inpaint, Inpaint sketch, Inpaint upload or Batch hides the panel and turns off its guidance. Returning to img2img restores the previous Enable state, reference and sliders in the same browser session. API clients must still disable SnapRef for masked requests.
 
 1. Select MOSS Image Base. Set **[Moss-Image] Reference Method** to **Disable**. The native edit modes use a separate reference path.
 2. Put the original in Forge’s standard **img2img** tab. Match its aspect ratio and describe the original subject, pose and setting in the prompt.
-3. Open **SnapRef MOSS · Style transfer**, check **Enable** and drop a rendering example into **Style reference**. Start with Style strength 1 and Fidelity 1.
+3. Open **SnapRef MOSS → Style**, check **Enable** and drop a rendering example into **Style reference**. Start with Style strength 1 and Fidelity 1.
 4. Use Forge’s **Denoising strength** to control how much of the source is redrawn. Start at 0.45 for small changes. Try 0.65–0.75 for a stronger effect. At 1 the original composition can disappear.
 5. Hold seed and denoise fixed while tuning Style strength. Reduce it if features from the style example leak in. Disable SnapRef or set strength to zero to compare plain img2img. Reset style sliders leaves denoise unchanged.
 

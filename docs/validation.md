@@ -245,3 +245,13 @@ The 25 offline tests include preset read limits and PNG metadata recovery for al
 In dark and light themes, sent an Advanced Mix PNG through Forge PNG Info to txt2img. A portrait saved in Character mode restored as one Both card with two reads at 1 and 0.8. After deleting the saved preset, the missing-picture warning left the current references in place. This browser test used one PNG. Other modes were checked offline.
 
 Both themes exercised preview thumbnails, duplicate, rename, export all, merge, drag swapping and cancelling a load after editing. A two-item import with five reads in the second item failed before either item was saved. The browser retained the two original presets after a reload.
+
+## Expanded v1.3.0 checks
+
+Isolated Forge Neo, MOSS Image Base INT8 ConvRot, Euler Simple, 28 steps, batch size 1. See [optional model checksums](install.md#optional-files).
+
+- Five txt2img renders at seed 615423, 768 × 1024. FP8 Keep reproduced the previous Forge control exactly. FP32 Keep changed the belt details and shading. One pair is insufficient to rank adapter quality.
+- Of 2,028 reference keys, a grayscale mask and its corresponding PNG alpha each retained 1,186. CPU segmentation retained 1,188. Manual and alpha compositing differ around soft edges. The matched ComfyUI manual-mask result had similar character features and different framing and armor details.
+- Five whole-image img2img renders at seed 197162. The four-argument Style call at denoising 0.45 stayed close to the previous Forge render (mean absolute RGB difference 1.76 on a 0–255 scale). Character, Character + Style and Advanced Mix used 0.65. Advanced Mix used FP32 and Remove, retaining 1,244 character keys and all 1,989 style keys. Multiple Characters used two portraits at 0.55 on a 1152 × 832 source.
+- Browser checks covered all five modes on both tabs in light and dark themes, manual mask visibility, adapter selection, saving and restoring masked txt2img presets and switching to Inpaint and back.
+- These trials cover a small set of inputs. The earlier endurance results apply to the earlier build. No extended FP32 memory test was performed.

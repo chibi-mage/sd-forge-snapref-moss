@@ -29,7 +29,7 @@ def adapter_problem(path):
     except PermissionError:
         return f"Cannot read {path}. Check file permissions and try again."
     except (OSError, SafetensorError, ValueError, TypeError, AttributeError, OverflowError):
-        return (f"Invalid or incomplete adapter. Replace {path} with the full SnapRef MOSS v4 FP8 "
+        return (f"Invalid or incomplete adapter. Replace {path} with the full SnapRef MOSS v4 "
                 "download and verify its SHA-256 against docs/validation.md.")
     return None
 
@@ -41,7 +41,7 @@ def check_size(image):
         raise ValueError("Choose an image between 16 and 8192 pixels per side, up to 24 MP.")
 
 
-def picture(value):
+def decode(value):
     if isinstance(value, str) and value:
         data = value.partition(",")[2] if value.startswith("data:") else value
         if len(data) > 32 * 1024 * 1024:
@@ -56,7 +56,10 @@ def picture(value):
             raise ValueError("Cannot open reference image. Upload a valid PNG or JPEG.") from exc
     check_size(value)
     try:
-        rgb, _ = imaging.to_rgb(ImageOps.exif_transpose(value))
+        return imaging.to_rgb(ImageOps.exif_transpose(value))
     except (OSError, ValueError, SyntaxError) as exc:
         raise ValueError("Cannot decode reference image. Re-export it as PNG or JPEG.") from exc
-    return rgb
+
+
+def picture(value):
+    return decode(value)[0]

@@ -88,12 +88,13 @@ def encode(dm, latents, weights, device, dtype, strength, fidelity, mode, pictur
     step = ad.meta.get("ref_rope_step", 0)
     if step not in (0, 1):
         raise ValueError("Unsupported SnapRef reference position step.")
-    sizes = [z.shape[-2] * z.shape[-1] for z in latents]
+    sizes = [len(indices) if indices is not None else z.shape[-2] * z.shape[-1]
+             for z, indices in latents]
     # Encode each portrait independently. Write into one allocation so that
     # concatenation does not temporarily double the memory of four KV banks.
     kv = None
     start = 0
-    for j, latent in enumerate(latents):
+    for j, (latent, indices) in enumerate(latents):
         x = dm.video_embedder(latent.to(device, dtype).flatten(2).transpose(1, 2))
         offset = step * j
         shapes = [(1, 1)] * offset + [tuple(latent.shape[-2:])]
@@ -105,8 +106,14 @@ def encode(dm, latents, weights, device, dtype, strength, fidelity, mode, pictur
                 vec = vec + role.to(vec)
             mod = dm.shared_block_modulation(vec).unflatten(-1, (6, -1)).unsqueeze(2).unbind(1)
         part = kv.narrow(3, start, sizes[j])
+        # Preserve the full context during encoding, then select post-RoPE keys per layer.
+        selected = torch.as_tensor(indices, device=device) if indices is not None else None
+        scratch = x.new_empty((1, 2, x.shape[1], x.shape[2])) if selected is not None else None
         for i, block in enumerate(dm.layers):
-            x = rt._encode_forward(Layer(block, i), enc, x, mod, pe, {}, None, None, part[:, i], None)
+            dest = part[:, i] if selected is None else scratch
+            x = rt._encode_forward(Layer(block, i), enc, x, mod, pe, {}, None, None, dest, None)
+            if selected is not None:
+                part[:, i].copy_(dest.index_select(2, selected))
         start += sizes[j]
     cache = rt.RefCache(kv, sizes, ad.heads, [ad.dim // ad.heads // 4] * 4)
     log.info("SnapRef encoded %d keys", cache.total)

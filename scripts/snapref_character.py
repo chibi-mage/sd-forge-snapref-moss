@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Forge txt2img and img2img panels and request lifecycle for SnapRef MOSS."""
-import hashlib
 import json
 from pathlib import Path
 import weakref
@@ -10,11 +9,11 @@ from modules import scripts, shared
 from modules.paths_internal import models_path
 
 from snapref_moss.vendor import imaging
-from snapref_moss import presets, pnginfo
+from snapref_moss import presets, pnginfo, foreground as fg
 from snapref_moss.references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, resolve
-from snapref_moss.validation import adapter_problem, check_size, picture
+from snapref_moss.validation import adapter_problem, check_size
 
-WEIGHTS = Path(models_path) / "snapref_moss" / "snapref_moss_v4_fp8.safetensors"
+FOLDER = Path(models_path) / "snapref_moss"
 
 
 # Slider order is primary strength, fidelity, style strength.
@@ -46,13 +45,15 @@ def panel_status(enabled, image, strength, mode="Character", style_image=None, s
         return "Off · Strength is zero"
     if len(options) > 16 and options[16] == 0:
         return "Off · Global strength is zero"
-    problem = adapter_problem(WEIGHTS)
+    precision, background, masks = fg.settings(options)
+    problem = adapter_problem(FOLDER / fg.FILES[precision])
     if problem:
         return problem
     try:
         images = (image, view2, view3, view4, style_image, char_extra, style_extra,
                   person2, person3, person4, shared_image)
         groups = resolve(mode, images, strength, style_strength, shared_strength, options)
+        fg.check_masks(groups, background, masks)
         for _, _, cards in groups:
             for card in cards:
                 check_size(card.image)
@@ -60,18 +61,19 @@ def panel_status(enabled, image, strength, mode="Character", style_image=None, s
         return str(exc)
     if not groups:
         return "Off · No active references"
+    info = f"Ready · {precision} · {background if groups[0][0] != 'Style' else 'Full image'}"
     if mode == MULTI and groups[0][0] == MULTI:
         finish = f"Shared style at {groups[-1][1]:g}" if len(groups) == 2 else "Shared style off"
-        return f"Ready · {len(groups[0][2])} characters at {groups[0][1]:g} · {finish}"
+        return f"{info} · {len(groups[0][2])} characters at {groups[0][1]:g} · {finish}"
     if mode in ("Character", "Style"):
         cards = groups[0][2]
         w, h = imaging.ref_size(*cards[0].image.size)
         label = "reference" if len(cards) == 1 else "references"
-        return f"Ready · {mode} · {len(cards)} {label} · strength {groups[0][1]:g} · primary {w} × {h} · background kept"
+        return f"{info} · {mode} · {len(cards)} {label} · strength {groups[0][1]:g} · primary {w} × {h}"
     parts = [f"{name} × {len(cards)} at {gain:g}" for name, gain, cards in groups]
     if mode == ADV:
         parts.append(f"{sum(len(cards) for _, _, cards in groups)}/4 reads")
-    return "Ready · " + " · ".join(parts)
+    return info + " · " + " · ".join(parts)
 
 
 def defaults(mode):
@@ -148,8 +150,8 @@ LIBRARY = """
 
 
 def install_library(execute, command, reply, mode, previous, layout, levels, images, weights,
-                    roles, separate, inputs, status):
-    controls = [*levels, *images, *weights, *roles, separate]
+                    roles, separate, inputs, status, precision, background, mask_inputs):
+    controls = [*levels, *images, *weights, *roles, separate, precision, background, *mask_inputs]
     outputs = [reply, mode, *layout, *(c for c in controls if c not in layout)]
 
     def apply_action(raw, current, state, *values):
@@ -161,24 +163,46 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
             gains = list(values[:5])
             pics, amounts = values[5:16], values[16:27]
             labels, split = values[27:31], values[31]
+            adapter, bg = values[32:34]
+            masks = dict(zip(fg.MASK_SLOTS, values[34:]))
+            if action in ("load", "validate"):
+                source = data["preset"]
+                if not isinstance(source, dict):
+                    raise ValueError("Invalid preset.")
+                adapter, bg = fg.validate(source.get("adapter", "FP8"), source.get("background", "Keep"))
+                ids = presets.LAYOUTS[source["mode"]]
+                encoded = source.get("masks", [None]*len(ids))
+                if not isinstance(encoded, list) or len(encoded) != len(ids):
+                    raise ValueError("Invalid mask count.")
+                masks.update({SLOTS[i]: presets.unpack(v) for i, v in zip(ids, encoded)})
+
+            def attach(saved, target, refs):
+                ids = presets.LAYOUTS[target]
+                if target == "Style":
+                    masks.clear()
+                saved.update(adapter=adapter, background=bg,
+                             masks=[presets.pack(masks.get(SLOTS[i])) if bg == "Manual" else None for i in ids])
+                saved["hashes"] = [fg.fingerprint(refs[i], bg, masks.get(SLOTS[i])) if refs[i] is not None else None
+                                   for i in ids]
+                if len(json.dumps(saved)) > presets.LIMIT:
+                    raise ValueError("Preset exceeds 64 MiB with masks.")
+                return {reply: json.dumps({"preset": saved})}
+
             if action == "validate":
                 target, settings, refs, ws, rs, sep = presets.restore(
                     data["preset"], [None] * 11, [1.] * 11, DEFAULT_ROLES, False)
                 saved = presets.save(target, settings, refs, ws, rs, sep)
-                saved["hashes"] = [pnginfo.fingerprint(refs[i]) if refs[i] is not None else None
-                                   for i in presets.LAYOUTS[target]]
-                return {reply: json.dumps({"preset": saved})}
+                return attach(saved, target, refs)
             if action == "save":
                 saved = presets.save(current, gains, pics, amounts, labels, split)
-                saved["hashes"] = [pnginfo.fingerprint(pics[i]) if pics[i] is not None else None
-                                   for i in presets.LAYOUTS[current]]
-                return {reply: json.dumps({"preset": saved})}
+                return attach(saved, current, pics)
             result = {}
             if action == "load":
                 target, gains, pics, amounts, labels, split = presets.restore(
                     data["preset"], pics, amounts, labels, split)
+                result[precision], result[background] = adapter, bg
                 if data.get("png"):
-                    actual = [pnginfo.fingerprint(pics[i]) if pics[i] is not None else None
+                    actual = [fg.fingerprint(pics[i], bg, masks.get(SLOTS[i])) if pics[i] is not None else None
                               for i in presets.LAYOUTS[target]]
                     if data["preset"]["hashes"] != actual:
                         raise ValueError("Picture fingerprint mismatch. Nothing was loaded.")
@@ -194,8 +218,18 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                 slots = presets.LAYOUTS[target]
                 message = "Preset loaded. Enable stays unchanged."
             else:
+                if action == "clear":
+                    masks.clear()
+                elif action == "swap":
+                    a, b = (SLOTS[presets.LAYOUTS[current][i]] for i in data["pair"])
+                    if (a not in fg.MASK_SLOTS or b not in fg.MASK_SLOTS) and (masks.get(a) or masks.get(b)):
+                        raise ValueError("Clear the mask before swapping into a Style-only slot.")
+                    masks[a], masks[b] = masks.get(b), masks.get(a)
                 pics, amounts, labels = presets.arrange(action, data, current, pics, amounts, labels)
                 if action == "add":
+                    for i in presets.LAYOUTS[current]:
+                        if values[5+i] is None:
+                            masks.pop(SLOTS[i], None)
                     try:
                         presets.validate(current, gains, pics, amounts, labels, split)
                     except ValueError as exc:
@@ -211,6 +245,7 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                     result[images[i]] = pics[i]
                 result[weights[i]] = amounts[i]
             result[reply] = json.dumps({"message": message})
+            result.update({control: masks.get(key) for key, control in zip(fg.MASK_SLOTS, mask_inputs)})
             return result
         except (ValueError, KeyError, IndexError, TypeError, RecursionError, OSError) as exc:
             return {reply: json.dumps({"error": str(exc)[:150] if isinstance(exc, ValueError)
@@ -230,100 +265,96 @@ class Script(scripts.Script):
     def show(self, is_img2img):
         return scripts.AlwaysVisible
 
-    def restyle_ui(self):
-        with gr.Accordion("SnapRef MOSS · Style transfer", open=False, elem_id="snapref-restyle"):
-            with gr.Row():
-                enabled = gr.Checkbox(label="Enable", value=False, elem_id="sri-enable")
-                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.3.0</span>')
-            gr.Markdown("Put the **original** in img2img above and a **style example** below. "
-                        "Set **[Moss-Image] Reference Method** to **Disable**.")
-            with gr.Row():
-                image = gr.Image(label="Style reference", type="pil", image_mode="RGBA", format="png",
-                                 sources=["upload", "clipboard"], height=240, min_width=200, elem_id="sri-image")
-                with gr.Column(min_width=200, elem_id="sri-controls"):
-                    strength = gr.Slider(0, 2, value=1, step=.05, label="Style strength", elem_id="sri-strength")
-                    fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity", elem_id="sri-fidelity")
-                    reset = gr.Button("Reset style sliders", size="sm")
-                    gr.Markdown("**Denoising strength** in img2img controls how much gets redrawn. "
-                                "Try 0.45 for subtle changes or 0.65 for a stronger restyle. "
-                                "At 1 the composition can change completely.")
-            status = gr.Markdown(panel_status(False, None, 1), elem_id="sri-status")
-            reset.click(lambda: (1., 1.), outputs=[strength, fidelity], queue=False)
-            inputs = [enabled, image, strength]
-            for component in inputs:
-                component.change(lambda on, ref, gain: panel_status(on, ref, gain, "Style"),
-                                 inputs, status, queue=False)
-        return [enabled, image, strength, fidelity]
-
     def ui(self, is_img2img):
-        if is_img2img:
-            return self.restyle_ui()
-
-        with gr.Accordion("SnapRef MOSS", open=False, elem_id="snapref-character"):
+        initial = "Style" if is_img2img else "Character"
+        prefix = "sri-" if is_img2img else "sr-"
+        root = "snapref-restyle" if is_img2img else "snapref-character"
+        with gr.Accordion("SnapRef MOSS", open=False, elem_id=root):
+            if is_img2img:
+                gr.Markdown("Put the **original** in img2img and references below. Set **[Moss-Image] Reference Method** "
+                            "to **Disable**. Try denoising 0.45 for subtle changes or 0.65 for a stronger redraw.")
             with gr.Row():
-                enabled = gr.Checkbox(label="Enable", value=False, elem_id="sr-enable")
+                enabled = gr.Checkbox(label="Enable", value=False, elem_id=prefix + "enable")
                 gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.3.0</span>')
-            mode = gr.Radio(["Character", "Style", MIX, MULTI, ADV], value="Character", label="Mode", elem_id="sr-mode")
-            hint = gr.Markdown(guidance("Character"), elem_id="sr-guidance")
-            with gr.Accordion("Reference library", open=False, elem_id="sr-library"):
-                gr.HTML(LIBRARY, elem_id="sr-tools")
-                png = gr.Textbox(value="", elem_id="sr-png-data", container=False, interactive=True)
-                png.do_not_save_to_config = True
-                self.infotext_fields = [(png, pnginfo.from_info)]
-                command = gr.Textbox(value="", elem_id="sr-request", container=False)
-                reply = gr.Textbox(visible=False, value="")
-                command.do_not_save_to_config = reply.do_not_save_to_config = True
-                execute = gr.Button("Apply reference action", elem_id="sr-execute")
-            weights, roles = {}, []
+            mode = gr.Radio(["Character", "Style", MIX, MULTI, ADV], value=initial, label="Mode", elem_id=prefix + "mode")
+            mode.do_not_save_to_config = True
+            hint = gr.Markdown(guidance(initial), elem_id=prefix + "guidance")
+            if not is_img2img:
+                with gr.Accordion("Reference library", open=False, elem_id=prefix + "library"):
+                    gr.HTML(LIBRARY, elem_id=prefix + "tools")
+                    png = gr.Textbox(value="", elem_id=prefix + "png-data", container=False, interactive=True)
+                    png.do_not_save_to_config = True
+                    self.infotext_fields = [(png, pnginfo.from_info)]
+                    command = gr.Textbox(value="", elem_id=prefix + "request", container=False)
+                    reply = gr.Textbox(visible=False, value="")
+                    command.do_not_save_to_config = reply.do_not_save_to_config = True
+                    execute = gr.Button("Apply reference action", elem_id=prefix + "execute")
+            masks, weights, roles = {}, {}, []
+            with gr.Accordion("Adapter and character background", open=False, elem_id=prefix + "adapter"):
+                precision = gr.Radio(list(fg.FILES), value="FP8", label="Adapter", elem_id=prefix + "precision")
+                background = gr.Radio(list(fg.BACKGROUNDS), value="Keep", label="Character background",
+                                      elem_id=prefix + "background")
+                precision.do_not_save_to_config = background.do_not_save_to_config = True
+                gr.Markdown("**Keep** reads the full picture. **Transparency** uses PNG alpha. "
+                            "**Manual** adds mask uploads below each portrait. White excludes, black keeps. "
+                            "Match the reference dimensions. Unmasked pictures use alpha if present. "
+                            "**Remove** uses alpha first, then local isnetis.onnx on CPU. Style always reads the whole picture.")
+
 
             def slot(label, key, height=210, index=None):
                 ref = gr.Image(label=label, type="pil", image_mode="RGBA", format="png",
-                               sources=["upload", "clipboard"], height=height, min_width=165, elem_id=key)
+                               sources=["upload", "clipboard"], height=height, min_width=165, elem_id=prefix + key[3:])
                 if index is not None:
                     roles.append(gr.Radio(list(ROLES), value=DEFAULT_ROLES[index], label=f"Role {index+1}",
-                                          visible=False, elem_id=f"sr-role-{index+1}", elem_classes=["sr-role"]))
+                                          visible=False, elem_id=prefix + f"role-{index+1}", elem_classes=["sr-role"]))
                 weights[key[3:]] = gr.Slider(0, 2, value=1., step=.05, label="Picture weight",
-                                             elem_id=key + "-weight", elem_classes=["sr-weight"])
+                                             elem_id=prefix + key[3:] + "-weight", elem_classes=["sr-weight"])
                 # Forge persists controls by label, which would link all picture weights.
                 weights[key[3:]].do_not_save_to_config = True
+                if key[3:] in fg.MASK_SLOTS:
+                    mask = gr.Image(label="Exclude white · keep black", type="pil", image_mode="RGB", format="png",
+                                    sources=["upload", "clipboard"], height=135, min_width=150, visible=False,
+                                    elem_id=prefix + key[3:] + "-mask")
+                    masks[key[3:]] = mask
+                    ref.input(lambda: None, outputs=mask, queue=False)
                 return ref
 
             with gr.Row():
-                with gr.Column(min_width=190, elem_id="sr-primary"):
-                    image = slot("Character reference", "sr-image", index=0)
-                    strength = gr.Slider(0, 2, value=1, step=.05, label="Strength", elem_id="sr-strength")
+                with gr.Column(min_width=190, elem_id=prefix + "primary"):
+                    image = slot(initial + " reference", "sr-image", index=0)
+                    strength = gr.Slider(0, 2, value=1, step=.05, label="Strength", elem_id=prefix + "strength")
                 with gr.Column(min_width=190, visible=False) as second_column:
                     person2 = slot("Character 2", "sr-person2")
-                    conversation = gr.Button("Conversation", elem_id="sr-conversation", size="sm")
+                    conversation = gr.Button("Conversation", elem_id=prefix + "conversation", size="sm")
                     gr.HTML('<div class="sr-help">Character 0.75 · Fidelity 1 · Optional style 0.85</div>')
                 with gr.Column(min_width=190, visible=False) as style_column:
-                    with gr.Column(min_width=160, elem_id="sr-fixed-style") as fixed_style:
+                    with gr.Column(min_width=160, elem_id=prefix + "fixed-style") as fixed_style:
                         style_image = slot("Style reference", "sr-style")
-                    with gr.Column(visible=False, elem_id="sr-advanced") as advanced_controls:
+                    with gr.Column(visible=False, elem_id=prefix + "advanced") as advanced_controls:
                         gr.HTML('<div class="sr-mix-title">Reference settings</div>')
-                        separate = gr.Checkbox(label="Separate characters", value=False, elem_id="sr-separate")
+                        separate = gr.Checkbox(label="Separate characters", value=False, elem_id=prefix + "separate")
                         gr.Markdown("Off combines views of one person. On uses one identity per Character or Both card. Describe each position in the prompt.")
                         gr.Markdown("Weight 1 is neutral. Zero skips a picture. The highest active weight also scales its role.")
-                        reset_weights = gr.Button("Reset picture weights", size="sm", elem_id="sr-reset-weights")
+                        reset_weights = gr.Button("Reset picture weights", size="sm", elem_id=prefix + "reset-weights")
                     style_strength = gr.Slider(0, 2, value=BLEND[2], step=.05, label="Style strength",
-                                               elem_id="sr-style-strength")
+                                               elem_id=prefix + "style-strength")
             with gr.Row():
-                fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity", elem_id="sr-fidelity")
-                with gr.Column(min_width=155, elem_id="sr-presets"):
+                fidelity = gr.Slider(0, 1, value=1, step=.05, label="Fidelity", elem_id=prefix + "fidelity")
+                with gr.Column(min_width=155, elem_id=prefix + "presets"):
                     soft = gr.Button("More freedom", size="sm")
-                    identity = gr.Button("Identity focused", visible=False, size="sm", elem_id="sr-identity")
+                    identity = gr.Button("Identity focused", visible=False, size="sm", elem_id=prefix + "identity")
                     reset = gr.Button("Reset sliders", size="sm")
-            with gr.Accordion("Advanced settings", open=False, elem_id="sr-adjust"):
-                scale = gr.Slider(0, 2, value=1, step=.05, label="Global strength", elem_id="sr-scale")
+            with gr.Accordion("Advanced settings", open=False, elem_id=prefix + "adjust"):
+                scale = gr.Slider(0, 2, value=1, step=.05, label="Global strength", elem_id=prefix + "scale")
                 scale.do_not_save_to_config = True
                 gr.Markdown("Scales all active roles together across modes. 1 keeps the original balance. 0 bypasses SnapRef.")
-            with gr.Column(visible=False, elem_id="sr-finish") as shared_panel:
+            with gr.Column(visible=False, elem_id=prefix + "finish") as shared_panel:
                 with gr.Row():
                     with gr.Column(min_width=175):
                         shared_image = slot("Shared style (optional)", "sr-shared", 145)
                     with gr.Column(min_width=180):
                         shared_strength = gr.Slider(0, 2, value=.85, step=.05,
-                                                    label="Shared style strength", elem_id="sr-shared-strength")
+                                                    label="Shared style strength", elem_id=prefix + "shared-strength")
                         gr.Markdown("Leave empty for character guidance alone. Use up to three people with style.")
             with gr.Column(visible=False) as people_panel:
                 with gr.Accordion("More characters · optional", open=False):
@@ -334,7 +365,7 @@ class Script(scripts.Script):
                             person4 = slot("Character 4", "sr-person4", 150)
                     gr.Markdown("Loaded portraits remain active when collapsed.")
                     clear_people = gr.Button("Clear characters 3 and 4", size="sm")
-                    clear_people.click(lambda: (None, None), outputs=[person3, person4], queue=False)
+                    clear_people.click(lambda: (None,) * 4, outputs=[person3, person4, masks["person3"], masks["person4"]], queue=False)
             with gr.Column(visible=False) as mixed_views:
                 with gr.Accordion("Additional references · one per role", open=False):
                     with gr.Row():
@@ -343,8 +374,8 @@ class Script(scripts.Script):
                         with gr.Column(min_width=175):
                             style_extra = slot("Extra style example", "sr-style-extra", 160)
                     clear_mix = gr.Button("Clear both extras", size="sm")
-                    clear_mix.click(lambda: (None, None), outputs=[char_extra, style_extra], queue=False)
-            with gr.Accordion("Additional references", open=False, elem_id="sr-views") as single_views:
+                    clear_mix.click(lambda: (None,) * 3, outputs=[char_extra, style_extra, masks["char-extra"]], queue=False)
+            with gr.Accordion("Additional references", open=False, elem_id=prefix + "views") as single_views:
                 gr.Markdown("Shared by Character, Style and Advanced Mix. Loaded images stay active when collapsed.")
                 with gr.Row():
                     extras = []
@@ -352,10 +383,10 @@ class Script(scripts.Script):
                         with gr.Column(min_width=180, elem_classes=["sr-extra"]):
                             extras.append(slot(f"Reference {i}", f"sr-view-{i}", 175, index=i-1))
                 clear = gr.Button("Clear extra references", size="sm")
-                clear.click(lambda: (None, None, None), outputs=extras, queue=False)
-            status = gr.Markdown(panel_status(False, None, 1), elem_id="sr-status")
-            gr.HTML('<div class="sr-help">The first image carries across modes. Transparency becomes white.</div>')
-            previous = gr.State(("Character", {}))
+                clear.click(lambda: (None,) * 6, outputs=[*extras, *(masks[k] for k in SLOTS[1:4])], queue=False)
+            status = gr.Markdown(panel_status(False, None, 1), elem_id=prefix + "status")
+            gr.HTML('<div class="sr-help">The first image carries across modes. Style reads the full picture with transparency on white.</div>')
+            previous = gr.State((initial, {}))
             sliders = [strength, fidelity, style_strength]
             layout = [hint, style_column, single_views, mixed_views, image, *sliders,
                          identity, soft, reset, previous, second_column, shared_panel, people_panel,
@@ -375,24 +406,34 @@ class Script(scripts.Script):
 
             reset.click(reset_mode, inputs=mode, outputs=[*sliders, shared_strength, *weight_inputs], queue=False)
             weight_reset = reset_weights.click(lambda: (1.,) * 4, outputs=weight_inputs[:4], queue=False)
-            options = [*weight_inputs, *roles, separate, scale]
+            mask_inputs = [masks[k] for k in fg.MASK_SLOTS]
+
+            def show_masks(bg, m, *labels):
+                return [gr.update(visible=bg == "Manual" and m != "Style" and
+                                  not (m == ADV and i < 4 and labels[i] == "Style"))
+                        for i in range(len(mask_inputs))]
+
+            for control in [mode, background, *roles]:
+                control.change(show_masks, [background, mode, *roles], mask_inputs, queue=False)
+            options = [*weight_inputs, *roles, separate, scale, precision, background, *mask_inputs]
             inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras, *multi_inputs, *options]
             weight_reset.then(panel_status, inputs, status, queue=False)
-            install_library(execute, command, reply, mode, previous, layout,
-                            [*sliders, shared_strength, scale],
-                            [image, *extras, style_image, char_extra, style_extra, *multi_inputs[:4]],
-                            weight_inputs, roles, separate, inputs, status)
+            if not is_img2img:
+                install_library(execute, command, reply, mode, previous, layout,
+                                [*sliders, shared_strength, scale],
+                                [image, *extras, style_image, char_extra, style_extra, *multi_inputs[:4]],
+                                weight_inputs, roles, separate, inputs, status, precision, background, mask_inputs)
             for component in inputs:
                 listener = component.input if component in weight_inputs + roles + [separate, scale] else component.change
                 listener(panel_status, inputs, status, queue=False)
         return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs, *options]
 
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=None, fidelity=1.,
-                                      view2=None, view3=None, view4=None, mode="Character", style_image=None,
+                                      view2=None, view3=None, view4=None, mode=None, style_image=None,
                                       style_strength=BLEND[2], char_extra=None, style_extra=None, person2=None,
                                       person3=None, person4=None, shared_image=None, shared_strength=.85, *options, **kwargs):
-        if self.is_img2img:
-            mode = "Style"
+        if mode is None:
+            mode = "Style" if self.is_img2img else "Character"
         if mode == "Mix":
             mode = MIX
         if strength is None:
@@ -403,7 +444,7 @@ class Script(scripts.Script):
         try:
             if self.is_img2img:
                 if getattr(p, "image_mask", None) is not None or getattr(p, "mask", None) is not None:
-                    raise ValueError("SnapRef Style requires whole-image img2img. Remove the mask or disable SnapRef.")
+                    raise ValueError("SnapRef requires whole-image img2img. Remove the mask or disable SnapRef.")
                 if shared.opts.moss_do_reference != "Disable":
                     raise ValueError("Set [Moss-Image] Reference Method to Disable for SnapRef img2img.")
             images = (image, view2, view3, view4, style_image, char_extra, style_extra,
@@ -419,7 +460,10 @@ class Script(scripts.Script):
                 raise ValueError("Disable Hires. fix for this single-pass version.")
             if not 0 <= fidelity <= 1:
                 raise ValueError("Strength must be 0–2 and fidelity 0–1.")
-            problem = adapter_problem(WEIGHTS)
+            precision, background, masks = fg.settings(options)
+            weights = FOLDER / fg.FILES[precision]
+            fg.check_masks(groups, background, masks)
+            problem = adapter_problem(weights)
             if problem:
                 raise ValueError(problem)
             branches, digests, grids, roles = [], [], [], []
@@ -427,17 +471,20 @@ class Script(scripts.Script):
             for name, gain, cards in groups:
                 latents = []
                 for card in cards:
-                    if card.slot not in prepared:
-                        rgb = picture(card.image)
-                        digest = hashlib.sha256(str(rgb.size).encode() + rgb.tobytes()).hexdigest()
-                        prepared[card.slot] = (engine.prepare(objects.vae, rgb), digest[:16])
-                    latent, digest = prepared[card.slot]
-                    latents.append(latent)
+                    bg = "Keep" if name == "Style" else background
+                    key = (card.slot, bg)
+                    if key not in prepared:
+                        mask = masks.get(card.slot) if mode != "Style" else None
+                        rgb, keep = fg.prepare(card.image, bg, mask, FOLDER)
+                        digest = fg.fingerprint(card.image, background, mask)
+                        prepared[key] = (engine.prepare(objects.vae, rgb), keep, digest)
+                    latent, keep, digest = prepared[key]
+                    latents.append((latent, keep))
                     digests.append(digest)
                     grids.append(f"{latent.shape[-1]}x{latent.shape[-2]}")
                     roles.append(name)
                 branches.append((name, latents, gain, [card.weight for card in cards]))
-            banks = [z for _, group, _, _ in branches for z in group]
+            banks = [z for _, group, _, _ in branches for z, _ in group]
             extra = sum(z.shape[-2] * z.shape[-1] for z in banks[1:])
             # Leave headroom for the full Style adapter and the second read.
             reserve = 2 * 1024**3 if "Style" in roles else 0
@@ -445,23 +492,24 @@ class Script(scripts.Script):
             previous = unet.model_options.get("model_function_wrapper")
             if reserve or extra:
                 unet.add_extra_preserved_memory_during_sampling(extra * 640 * 1024 + reserve)
-            state = engine.Session(branches, WEIGHTS, fidelity)
+            state = engine.Session(branches, weights, fidelity)
             p.snapref_session = state
             unet.set_model_unet_function_wrapper(bind(dm, state, previous))
             objects.unet = unet
             p.extra_generation_params.update({
-                "SnapRef": f"{mode} v4 FP8",
+                "SnapRef": f"{mode} v4 {precision}",
                 "SnapRef fidelity": fidelity, "SnapRef reference": "+".join(digests),
                 "SnapRef grid": "+".join(grids), "SnapRef views": len(banks),
-                "SnapRef background": "keep",
+                "SnapRef background": background.lower(),
+                "SnapRef keys": "+".join(str(len(k) if k is not None else z.shape[-2] * z.shape[-1])
+                                         for _, group, _, _ in branches for z, k in group),
             })
-            if not self.is_img2img:
-                p.extra_generation_params["SnapRef global strength"] = options[16] if len(options) > 16 else 1.
-                active = {c.slot: c for _, _, cards in groups for c in cards}
-                p.extra_generation_params["SnapRef cards"] = " + ".join(
-                    f"{slot} {active[slot].role} {active[slot].weight:g}" for slot in SLOTS if slot in active)
-                if mode == ADV:
-                    p.extra_generation_params["SnapRef separate"] = bool(len(options) >= 16 and options[15])
+            p.extra_generation_params["SnapRef global strength"] = options[16] if len(options) > 16 else 1.
+            active = {c.slot: c for _, _, cards in groups for c in cards}
+            p.extra_generation_params["SnapRef cards"] = " + ".join(
+                f"{slot} {active[slot].role} {active[slot].weight:g}" for slot in SLOTS if slot in active)
+            if mode == ADV:
+                p.extra_generation_params["SnapRef separate"] = bool(len(options) >= 16 and options[15])
             if mode == MULTI:
                 p.extra_generation_params.update({"SnapRef character strength": strength,
                                                   "SnapRef characters": len(groups[0][2]),

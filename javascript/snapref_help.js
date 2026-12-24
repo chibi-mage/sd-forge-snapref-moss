@@ -58,7 +58,8 @@
         }
         const bleed = document.createElement("button");
         bleed.type = "button";
-        bleed.id = "sr-bleed";
+        const prefix = restyle ? "sri-" : "sr-";
+        bleed.id = prefix + "bleed";
         bleed.className = "sr-info";
         bleed.textContent = "ⓘ Character bleed";
         bleed.dataset.help = "Traits can cross between people even when everyone stands in the right place. Describe each person’s position and distinctive features. Check ears, freckles, hair and clothing at full size. If traits cross over, try a different seed or lineup.";
@@ -66,8 +67,8 @@
         bleed.onblur = bleed.onmouseleave = close;
 
         function refresh() {
-            const mode = restyle ? "Style" : panel.querySelector("#sr-mode input:checked")?.value;
-            const hint = panel.querySelector("#sr-guidance");
+            const mode = panel.querySelector("#" + prefix + "mode input:checked")?.value;
+            const hint = panel.querySelector("#" + prefix + "guidance");
             if (!help[mode]) return;
             const status = panel.querySelector(restyle ? "#sri-status" : "#sr-status");
             if (status) {
@@ -76,11 +77,11 @@
             }
             if (hint && !guide.isConnected) hint.after(guide);
             if (hint && !bleed.isConnected) hint.after(bleed);
-            bleed.hidden = mode !== "Multiple Characters" && !(mode === "Advanced Mix" && panel.querySelector("#sr-separate input:checked"));
+            bleed.hidden = mode !== "Multiple Characters" && !(mode === "Advanced Mix" && panel.querySelector("#" + prefix + "separate input:checked"));
             guide.hidden = !["Character + Style", "Advanced Mix"].includes(mode);
             const sliders = ["strength", "fidelity", "style-strength", "shared-strength"];
             const controls = sliders.map(id => panel.querySelector((restyle ? "#sri-" : "#sr-") + id));
-            if (!restyle) controls.push(panel.querySelector("#sr-scale"));
+            controls.push(panel.querySelector("#" + prefix + "scale"));
             controls.push(...panel.querySelectorAll(".sr-weight"));
             controls.forEach((control, index) => {
                 const label = control?.querySelector(".head label");
@@ -100,7 +101,7 @@
             });
         }
         panel.addEventListener("change", e => {
-            if (e.target.closest("#sr-mode, #sr-separate")) { close(); refresh(); }
+            if (e.target.closest("#sr-mode, #sr-separate, #sri-mode, #sri-separate")) { close(); refresh(); }
         });
         document.addEventListener("keydown", e => { if (active && e.key === "Escape") close(); });
         window.addEventListener("scroll", () => {

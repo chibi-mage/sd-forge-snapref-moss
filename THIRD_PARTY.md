@@ -11,6 +11,7 @@ The original SnapRef MOSS for Forge Neo integration by Chibi Mage is licensed un
 | Files | Origin and changes |
 | --- | --- |
 | adapter.py, attn.py, imaging.py, lora.py | Copied unchanged from the upstream core. Their hashes and the license match the [published manifest](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/raw/05ca53f158e86d431da232d251ebda0e8f11b16b/SHA256SUMS). |
+| matting.py | Adapted from the upstream core for local CPU segmentation. Forge supplies the model directory. Removed download and cache discovery. |
 | runtime.py | Adapted from the upstream core for Forge. Retains reference rotation, batch selection and block operations. Forge manages model and request lifetimes. The file carries its own modification notice. |
 
 The pinned source tree contains no separate NOTICE file. Preserve the bundled license and modification notice when redistributing the code.
@@ -18,6 +19,7 @@ The pinned source tree contains no separate NOTICE file. Preserve the bundled li
 ## Separate downloads
 
 - [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/2900d5948a17ec993075fb810a695ce4f674bd0c) is the host application. Its [license](https://github.com/Haoming02/sd-webui-forge-classic/blob/2900d5948a17ec993075fb810a695ce4f674bd0c/LICENSE) credits AUTOMATIC1111, lllyasviel and Haoming02.
+- Optional [isnetis.onnx by skytnt](https://huggingface.co/skytnt/anime-seg) runs with [ONNX Runtime](https://github.com/microsoft/onnxruntime). Both are separate downloads.
 - The [SnapRef adapter](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/tree/05ca53f158e86d431da232d251ebda0e8f11b16b) is distributed by its author under Apache-2.0.
 - [OpenMOSS-Team’s MOSS Image Base](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base) is a separate model. Check the terms of the actual checkpoint, encoder, VAE and any additional weights you download.
 
