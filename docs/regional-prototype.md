@@ -1,6 +1,6 @@
-# Regional character attention · milestones A and B
+# Regional character attention · milestones A–C
 
-Local prototype. Regional assignments are session settings. Presets and PNG Info do not restore them yet.
+Local prototype. The txt2img reference library supports regional assignments in presets and PNG recovery.
 
 ## Assign portraits in Forge
 
@@ -12,9 +12,20 @@ Local prototype. Regional assignments are session settings. Presets and PNG Info
 
 txt2img and whole-image img2img maintain separate mappings. Inpaint hides the panel. The browser submits argument 45 with a `layout_sha256` digest covering the compiled JSON prefix so Forge can strip trailing extra-network tags. The API example below uses the original full-prompt digest.
 
+## Save and restore assignments
+
+- In txt2img, finish all portrait assignments, open **Reference library** and save the current mode. The preview lists the canvas and each portrait’s boxes in character card order. Hover over the text to inspect the saved edge settings. Preset files and full-library backups contain the reference pictures. Keep copies of important presets outside browser storage.
+- Load the preset with the same compiled layout and dimensions. The library leaves your prompt and main Enable switch alone. If the layout differs, send the original layout to resume or discard the saved assignments and remap. A digest covers the compiled JSON, including formatting and captions. Trailing extra-network tags are excluded.
+- For a generated PNG, use **PNG Info → Send to txt2img**, then restore from **Reference library**. The library looks up the original pictures and masks by fingerprint. Import the matching presets first if any are missing. No pictures or file paths are stored in the regional metadata.
+- Loading a preset or restoring a recipe without regional fields clears regional mode. Earlier experimental diagnostic fields alone cannot reconstruct assignments. The img2img panel remains independent.
+
+Presets carry an optional `regional` object using the argument 45 schema. The PNG parameter `SnapRef regions` stores URL-safe base64 JSON for the same fields. Version 1 uses `space` equal to `abs_centralized/yxyx`, an explicit `strict` flag, source dimensions, layout digest, slot fingerprints, item indices or Global/Off and the three edge settings. Only the active character reads participate. The sampler verifies the actual prompt, canvas, portraits and selected items again before use.
+
 ## Local verification
 
 Dark and light theme checks covered native Builder transfer, pasted text, manual object assignment, reversed assignments, redraws, portrait swaps, caption changes, separate tab state and Inpaint switching. A second pass with an optional project loader checked a guide-free layout, dimension changes and portrait replacement. An eight-step txt2img run placed the two characters on the expected sides, with some color bleed around the hands.
+
+The persistence tests in both themes covered save/load, individual and library transfers, changed captions, strict Global/Off assignments, a mismatched portrait fingerprint, legacy presets and PNG recovery with and without matching references.
 
 ## Request
 

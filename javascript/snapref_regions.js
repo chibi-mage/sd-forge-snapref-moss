@@ -29,6 +29,7 @@
           <div data-body hidden>
             <div class="rg-line"><span data-source></span><button type="button" data-refresh>Refresh from prompt</button></div>
             <div data-notice role="status"></div>
+            <button type="button" data-discard hidden>Discard saved assignments and remap</button>
             <div data-content></div>
             <details class="rg-settings"><summary>Influence &amp; edges</summary>
               <p>These boxes control the output. Portrait masks still filter the input. Style stays global.</p>
@@ -43,6 +44,7 @@
         const notice = find("[data-notice]"), summary = find("[data-summary]");
         let serial=0, signature="", timer, timeout, builder=null, confirmed="", current=null;
         let previous=null, assignments={}, active="", stale=false, source="", lastPrompt="";
+        let saved=null, origin="";
         const settings = {influence:1, outside:0, feather:32};
         const valid = c => Array.isArray(assignments[c.slot]) ? assignments[c.slot].length>0 :
             ["global","off"].includes(assignments[c.slot]);
@@ -62,7 +64,7 @@
             summary.textContent=issue ? "Needs review" : "Ready · "+cards.length+" mapped";
             status(issue);
             const bindings = Object.fromEntries(cards.map(c=>[c.slot,{id:c.id,items:assignments[c.slot]}]));
-            set("config",issue ? pending : JSON.stringify({version:1, enabled:true,size,layout_sha256,bindings,...settings}));
+            set("config",issue ? pending : JSON.stringify({version:1, enabled:true,size,layout_sha256,bindings,space:"abs_centralized/yxyx",strict:find("[data-strict]").checked,...settings}));
         }
         function controls() {
             const strict=find("[data-strict]").checked;
@@ -70,6 +72,10 @@
             for (const el of ui.querySelectorAll("[data-setting]")) {
                 const id=el.dataset.setting;
                 el.disabled=strict && id!=="feather";
+                if (id==="feather") el.max=Math.max(192,settings[id]);
+                const step=id==="feather"?4:.05;
+                const ticks=settings[id]/step;
+                el.step=Math.abs(ticks-Math.round(ticks))>1e-7?"any":step;
                 el.value=settings[id];el.nextElementSibling.textContent=el.value;
             }
             find("[data-rule]").textContent="Overlaps share strength. Edges taper inside each box. " +
@@ -121,6 +127,24 @@
             clearTimeout(timeout);
             content.inert=false;
             const {items=[],cards=[]}=data;
+            if (saved) {
+                const matches = saved.layout_sha256===data.layout_sha256 && String(saved.size)===String(readSize());
+                const compatible = !data.error && cards.length===Object.keys(saved.bindings).length &&
+                    cards.every(c=>{
+                        const entry=saved.bindings[c.slot];
+                        return entry?.id===c.id && (!Array.isArray(entry.items) ||
+                            entry.items.every(i=>["object","character"].includes(items[i]?.label)));
+                    });
+                find("[data-source]").textContent=origin+" · "+saved.size.join(" × ");
+                if (!matches || !compatible) {
+                    content.replaceChildren();
+                    summary.textContent="Waiting for match";
+                    status(!matches ? "Saved assignments need the original layout and canvas. Send the matching prompt or remap below." :
+                        "Check the saved portraits and box numbers before restoring.");
+                    find("[data-discard]").hidden=false;
+                    return;
+                }
+            }
             if (!data.items) {
                 previous=null; assignments={};
                 status(data.error); summary.textContent="Needs layout";content.replaceChildren();return;
@@ -148,6 +172,13 @@
                 summary.textContent="Size mismatch";content.replaceChildren();return;
             }
             current={...data,items,cards,size,trusted:known,mode:mode()};
+            if (saved) {
+                confirmed=source;
+                stale=false;
+                for (const c of cards) next[c.slot]=saved.bindings[c.slot].items;
+                saved=null;
+                find("[data-discard]").hidden=true;
+            }
             if (cards.length) {assignments=next;previous=current;}
             active=cards.some(c=>c.slot===active)?active:cards[0]?.slot;
             find("[data-source]").textContent=known?"JSON Builder · "+tab:"Prompt · "+tab;
@@ -197,6 +228,9 @@
         });
         ui.addEventListener("click",e=>{
             const t=e.target.closest("button");
+            if(t?.hasAttribute("data-discard")){
+                saved=null; t.hidden=true; refresh(); return;
+            }
             if (!t) return;
             if(t.hasAttribute("data-refresh")) {refresh();return;}
             if(!current)return;
@@ -230,6 +264,26 @@
             prompt.addEventListener("input",sent,{once:true});
             setTimeout(()=>prompt.removeEventListener("input",sent),2500);
         },true);
+        if (prefix==="sr-") window.snaprefLocalRegions={
+            read(){
+                if(!toggle.checked)return null;
+                const raw=node("regional-config").querySelector("textarea").value;
+                if(!current || signature!==stamp() || !raw || JSON.parse(raw).pending)
+                    throw Error("Finish regional assignments before saving.");
+                return JSON.parse(raw);
+            },
+            restore(record,label){
+                saved=record || null;
+                origin=label;
+                current=previous=null; assignments={}; confirmed=""; stale=false;
+                find("[data-discard]").hidden=true;
+                toggle.checked=!!saved;
+                find("[data-strict]").checked=saved?.strict ?? true;
+                Object.assign(settings,{influence:saved?.influence??1,outside:saved?.outside??0,feather:saved?.feather??32});
+                controls();
+                refresh();
+            }
+        };
         let lastMode=mode();
         field("prompt")?.addEventListener("input",()=>{ if(toggle.checked) refresh(); });
         const monitor=setInterval(()=>{

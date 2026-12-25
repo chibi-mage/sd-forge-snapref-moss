@@ -54,12 +54,12 @@ class RegionTests(unittest.TestCase):
         prompt = json.dumps(dict(bbox_format="yxyx", bbox_coord_space="abs_centralized",
                                  items=[dict(label="character", caption="line 1\\n} {", bbox=[-32, -16, 0, 16])]))+" <lora:x:1>"
         config = dict(enabled=True, version=1, prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
-                      size=[32, 64], bindings={"person3": dict(id="p", items=[0, 0])})
+                      size=[32, 64], bindings={"person3": dict(id="a"*16, items=[0, 0])})
         cards = [Card("person3", None, 1, "Character")]
-        self.assertEqual(bind(config, [prompt], (32, 64), cards, ["p"]).targets, [((0, 0, 32, 32),)])
+        self.assertEqual(bind(config, [prompt], (32, 64), cards, ["a"*16]).targets, [((0, 0, 32, 32),)])
         self.assertIsNone(bind("", [], (), [], []))
-        for ps, size, ids in [([prompt], (32, 64), ["x"]), ([prompt], (64, 32), ["p"]),
-                              ([prompt, prompt+"!"], (32, 64), ["p"])]:
+        for ps, size, ids in [([prompt], (32, 64), ["x"]), ([prompt], (64, 32), ["a"*16]),
+                              ([prompt, prompt+"!"], (32, 64), ["a"*16])]:
             with self.assertRaises(ValueError):
                 bind(config, ps, size, cards, ids)
 

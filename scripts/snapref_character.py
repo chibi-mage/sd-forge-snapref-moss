@@ -9,7 +9,7 @@ from modules import scripts, shared
 from modules.paths_internal import models_path
 
 from snapref_moss.vendor import imaging
-from snapref_moss import presets, pnginfo, foreground as fg
+from snapref_moss import presets, pnginfo, region_record, foreground as fg
 from snapref_moss.references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, resolve
 from snapref_moss.validation import adapter_problem, check_size
 
@@ -176,7 +176,13 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                     raise ValueError("Invalid mask count.")
                 masks.update({SLOTS[i]: presets.unpack(v) for i, v in zip(ids, encoded)})
 
-            def attach(saved, target, refs):
+            def mapping(target, levels, refs, ws, rs, sep, hashes):
+                raw = data.get("regional") if action == "save" else source.get("regional")
+                if raw is not None:
+                    return region_record.for_preset(raw, target, levels, refs, ws, rs, sep,
+                        {SLOTS[i]: h for i, h in zip(presets.LAYOUTS[target], hashes)})
+
+            def attach(saved, target, refs, ws, rs, sep):
                 ids = presets.LAYOUTS[target]
                 if target == "Style":
                     masks.clear()
@@ -184,6 +190,9 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                              masks=[presets.pack(masks.get(SLOTS[i])) if bg == "Manual" else None for i in ids])
                 saved["hashes"] = [fg.fingerprint(refs[i], bg, masks.get(SLOTS[i])) if refs[i] is not None else None
                                    for i in ids]
+                record = mapping(target, saved["levels"], refs, ws, rs, sep, saved["hashes"])
+                if record:
+                    saved["regional"] = record
                 if len(json.dumps(saved)) > presets.LIMIT:
                     raise ValueError("Preset exceeds 64 MiB with masks.")
                 return {reply: json.dumps({"preset": saved})}
@@ -192,19 +201,21 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                 target, settings, refs, ws, rs, sep = presets.restore(
                     data["preset"], [None] * 11, [1.] * 11, DEFAULT_ROLES, False)
                 saved = presets.save(target, settings, refs, ws, rs, sep)
-                return attach(saved, target, refs)
+                return attach(saved, target, refs, ws, rs, sep)
             if action == "save":
                 saved = presets.save(current, gains, pics, amounts, labels, split)
-                return attach(saved, current, pics)
+                return attach(saved, current, pics, amounts, labels, split)
             result = {}
+            record = None
             if action == "load":
                 target, gains, pics, amounts, labels, split = presets.restore(
                     data["preset"], pics, amounts, labels, split)
                 result[precision], result[background] = adapter, bg
-                if data.get("png"):
+                if data.get("png") or source.get("regional") is not None:
                     actual = [fg.fingerprint(pics[i], bg, masks.get(SLOTS[i])) if pics[i] is not None else None
                               for i in presets.LAYOUTS[target]]
-                    if data["preset"]["hashes"] != actual:
+                    record = mapping(target, gains, pics, amounts, labels, split, actual)
+                    if data.get("png") and data["preset"]["hashes"] != actual:
                         raise ValueError("Picture fingerprint mismatch. Nothing was loaded.")
                 result.update(zip(layout, switch_mode(target, state, *values[:3])))
                 result[mode] = target
@@ -244,7 +255,7 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                 if images[i] not in result:
                     result[images[i]] = pics[i]
                 result[weights[i]] = amounts[i]
-            result[reply] = json.dumps({"message": message})
+            result[reply] = json.dumps({"message": message, "regional": record})
             result.update({control: masks.get(key) for key, control in zip(fg.MASK_SLOTS, mask_inputs)})
             return result
         except (ValueError, KeyError, IndexError, TypeError, RecursionError, OSError) as exc:
@@ -512,6 +523,7 @@ class Script(scripts.Script):
                 regions = regional.bind(options[27], p.prompts, (p.width, p.height), portraits,
                                         digests[:len(portraits)])
                 if regions is not None:
+                    p.extra_generation_params["SnapRef regions"] = region_record.encode(regions.record)
                     p.extra_generation_params["SnapRef regional"] = "v1"
                     p.extra_generation_params["SnapRef mapping"] = str(regions.targets)
                     p.extra_generation_params["SnapRef regional settings"] = (

@@ -66,7 +66,13 @@ def recipe(params):
     for i in indices:
         if slots[i] is None and not (i == 0 and mode != ADV or i == 4 and mode == MIX):
             weights[i] = 1.
-    return dict(adapter=precision, background=bg, format=FORMAT, mode=mode, levels=[c, fidelity, s if mode != MULTI else .85,
+    result = dict(adapter=precision, background=bg, format=FORMAT, mode=mode, levels=[c, fidelity, s if mode != MULTI else .85,
                 s if mode == MULTI else .85, scale], roles=labels if mode == ADV else [],
                 separate=split, weights=[weights[i] for i in indices],
                 hashes=[found.get(SLOTS[i]) for i in indices])
+
+    if "SnapRef regions" in params:
+        from .region_record import decode
+        result["regional"] = decode(params["SnapRef regions"], {
+            card.slot: found[card.slot] for role, _, cards in groups if role != "Style" for card in cards})
+    return result

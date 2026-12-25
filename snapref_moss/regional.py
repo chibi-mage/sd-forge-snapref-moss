@@ -33,9 +33,9 @@ def bind(raw, prompts, size, cards, fingerprints):
     if raw.get("size") != list(size) or not prompts or len(set(prompts)) != 1:
         raise ValueError("Regional canvas or batch prompts differ. Remap the portraits.")
     prompt = prompts[0]
-    items, digest, _ = parse(prompt, size)
+    items, layout_digest, _ = parse(prompt, size)
     if "layout_sha256" in raw:
-        if raw["layout_sha256"] != digest:
+        if raw["layout_sha256"] != layout_digest:
             raise ValueError("Regional layout changed. Refresh and remap the portraits.")
     elif raw.get("prompt_sha256") != hashlib.sha256(prompt.encode()).hexdigest():
         raise ValueError("Regional prompt changed. Remap the portraits.")
@@ -62,8 +62,13 @@ def bind(raw, prompts, size, cards, fingerprints):
         targets.append(tuple(sorted(boxes)))
     if "off" in targets and raw.get("influence", 1) != 1:
         raise ValueError("Off requires full regional influence. Set portrait weight to zero instead.")
-    return Regional(size, targets, [c.weight for c in cards], number(raw.get("feather", 32), 512),
+    result = Regional(size, targets, [c.weight for c in cards], number(raw.get("feather", 32), 512),
                     number(raw.get("outside", 0), 1), number(raw.get("influence", 1), 1))
+
+    from .region_record import normalize
+    result.record = normalize(dict(raw, layout_sha256=layout_digest),
+                              dict(zip((c.slot for c in cards), fingerprints)))
+    return result
 
 
 class Regional:

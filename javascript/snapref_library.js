@@ -52,6 +52,13 @@
         if (!preset) return;
         const text = document.createElement("span");
         text.textContent = preset.mode + " · " + preset.pictures.filter(Boolean).length + " saved";
+        if (preset.regional) {
+            const r=preset.regional;
+            const targets=Object.values(r.bindings).map((v,i)=>
+                "P"+(i+1)+" → "+(Array.isArray(v.items)?v.items.map(i=>"#"+(i+1)).join(", "):v.items));
+            text.textContent+=" · "+r.size.join(" × ")+" · "+targets.join(" · ");
+            text.title="Influence "+r.influence+" · Outside "+r.outside+" · Feather "+r.feather+" px";
+        }
         for (const [i,pic] of preset.pictures.entries()) {
             if (pic) pane.append(previewImage("data:image/png;base64," + pic,"Saved reference " + (i+1)));
         }
@@ -100,7 +107,8 @@
         const recipe = JSON.parse(raw);
         find("restore").disabled = !!recipe.error;
         box.querySelector("span").textContent = recipe.error || "PNG Info · " + recipe.mode +
-            " · " + recipe.hashes.filter(Boolean).length + (recipe.hashes.filter(Boolean).length === 1 ? " picture" : " pictures");
+            " · " + recipe.hashes.filter(Boolean).length + (recipe.hashes.filter(Boolean).length === 1 ? " picture" : " pictures") +
+            (recipe.regional ? " · Regional · "+recipe.regional.size.join(" × ") : "");
     }
     async function restorePNG() {
         syncPNG();
@@ -189,6 +197,7 @@
     }
     function send(data, deferred) {
         if (pending) throw Error("A library action is in progress.");
+        if (data.action==="save") data.regional=window.snaprefLocalRegions?.read();
         const raw = JSON.stringify(data);
         if (raw.length > limit + 1024) throw Error("Choose smaller pictures. Maximum preset size is 64 MiB.");
         pending = {...data,deferred};
@@ -208,6 +217,8 @@
         try {
             const result = JSON.parse(raw);
             if (result.error) throw Error(result.error);
+            if (job.action==="load" || job.action==="clear")
+                window.snaprefLocalRegions?.restore(result.regional,job.png?"PNG Info":"Preset");
             if (job.deferred) {job.deferred.resolve(result.preset);return;}
             if (job.action === "save" || job.importing) {
                 await storage("put",result.preset || job.preset,job.name);
@@ -328,7 +339,7 @@
         find("list").onchange = () => preview().catch(error);
         const panel = gradioApp().querySelector("#snapref-character");
         function changed(event) {
-            if (pending || event.target.closest("#sr-library,#sr-enable")) return;
+            if (pending || event.target.closest("#sr-library,#sr-enable,#sr-regional-config,#sr-regional-query")) return;
             if (event.type === "click" && !event.target.closest("button:not(.label-wrap)")) return;
             if (event.target.closest(".sr-info,.label-wrap,.sr-balance,button[aria-label='Upload file']")) return;
             mark(active,true);
