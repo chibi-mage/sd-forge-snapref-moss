@@ -1,6 +1,7 @@
 """Adapted from SnapRef Moss 4.1.0 (Apache-2.0, see LICENSE).
 Modified for Forge Neo: only batch selection, reference rotation and the
 block operations are retained. The host owns the model and request lifetime.
+Optional regional reads gate the character residual before both projections.
 """
 from __future__ import annotations
 from typing import Sequence
@@ -181,7 +182,8 @@ def _read_forward(block, run, rows, x, mod, pe, to, mask):
     del q, k, v
     k_r, v_r = run.cache.keys_values(i)
     q_th = ops.norm_rope_q(block, q_t, pe[:, :HW]).transpose(1, 2)
-    r = A.read_additive(q_th, _ref_heads(k_r, H, C.n), _ref_heads(v_r, H, C.n), run.lam[i], bias=run.bias)
+    read = run.regional.read if run.regional is not None else A.read_additive
+    r = read(q_th, _ref_heads(k_r, H, C.n), _ref_heads(v_r, H, C.n), run.lam[i], bias=run.bias)
     if row_scale is not None:                                             # the negative rows read a smaller share
         r = r * row_scale.to(device=r.device, dtype=r.dtype).reshape(-1, 1, 1, 1)
     r = A.heads_merge(r)
@@ -224,11 +226,12 @@ class _Run:
     receives and the cond_or_uncond it carries, not from what the wrapper saw: a wrapper further in may split or
     reorder the batch, and each part must still read (or not read) correctly."""
 
-    __slots__ = ("ops", "cache", "draw", "lam", "bias", "hw", "uncond_scale", "_rows", "style")
+    __slots__ = ("ops", "cache", "draw", "lam", "bias", "hw", "uncond_scale", "_rows", "style", "regional")
 
     def __init__(self, ops, cache, draw, lam, bias, hw, uncond_scale):
         self.ops, self.cache, self.draw, self.lam, self.bias, self.hw = ops, cache, draw, lam, bias, hw
         self.uncond_scale = uncond_scale
+        self.regional = None
         self.style = None
         self._rows = {}
 

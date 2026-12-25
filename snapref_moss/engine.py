@@ -138,7 +138,8 @@ def read_block(layer, run, args, extra):
 
 
 class Session:
-    def __init__(self, branches, weights, fidelity):
+    def __init__(self, branches, weights, fidelity, regional=None):
+        self.regional = regional
         self.branches = branches
         self.weights = weights
         self.fidelity = fidelity
@@ -175,6 +176,9 @@ class Session:
                     run.style = branch
             self.run = run
         run.hw = args["input"].shape[-2] * args["input"].shape[-1]
+        if self.regional is not None:
+            self.regional.prepare(args["input"].shape[-2:], run.cache.sizes, run.cache.kv.device, run.cache.kv.dtype)
+            run.regional = self.regional
         run.cache.rotate_to(c["c_crossattn"].shape[1])
         if run.style is not None:
             run.style.hw = run.hw

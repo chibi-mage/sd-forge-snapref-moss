@@ -426,7 +426,9 @@ class Script(scripts.Script):
             for component in inputs:
                 listener = component.input if component in weight_inputs + roles + [separate, scale] else component.change
                 listener(panel_status, inputs, status, queue=False)
-        return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs, *options]
+            regional_config = gr.Textbox(value="", visible=False, label="Regional references API")
+            regional_config.do_not_save_to_config = True
+        return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs, *options, regional_config]
 
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=None, fidelity=1.,
                                       view2=None, view3=None, view4=None, mode=None, style_image=None,
@@ -492,7 +494,18 @@ class Script(scripts.Script):
             previous = unet.model_options.get("model_function_wrapper")
             if reserve or extra:
                 unet.add_extra_preserved_memory_during_sampling(extra * 640 * 1024 + reserve)
-            state = engine.Session(branches, weights, fidelity)
+            regions = None
+            if len(options) > 27 and options[27]:
+                from snapref_moss import regional
+                portraits = [c for role, _, cards in groups if role != "Style" for c in cards]
+                regions = regional.bind(options[27], p.prompts, (p.width, p.height), portraits,
+                                        digests[:len(portraits)])
+                if regions is not None:
+                    p.extra_generation_params["SnapRef regional"] = "v1"
+                    p.extra_generation_params["SnapRef mapping"] = str(regions.targets)
+                    p.extra_generation_params["SnapRef regional settings"] = (
+                        f"{regions.influence:g}/{regions.feather:g}/{regions.outside:g}")
+            state = engine.Session(branches, weights, fidelity, regions)
             p.snapref_session = state
             unet.set_model_unet_function_wrapper(bind(dm, state, previous))
             objects.unet = unet
@@ -534,6 +547,9 @@ class Script(scripts.Script):
                 objects.unet.set_model_unet_function_wrapper(reject)
 
     def postprocess_batch(self, p, *args, **kwargs):
+        state = getattr(p, "snapref_session", None)
+        if state is not None and state.regional is not None:
+            print(f"SnapRef regional reads executed: {state.regional.calls}", flush=True)
         p.snapref_session = None
 
     def postprocess(self, p, processed, *args):
