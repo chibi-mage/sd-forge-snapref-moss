@@ -1,6 +1,6 @@
-# Regional character attention · milestones A–C
+# Regional character attention · v1.4.0
 
-Local prototype. The txt2img reference library supports regional assignments in presets and PNG recovery.
+The txt2img reference library supports regional assignments in presets and PNG recovery.
 
 ## Assign portraits in Forge
 
@@ -49,10 +49,10 @@ args += [1.]*11 + ["Character", "Style", "Character", "Character", False, 1.,
 assert len(args) == 45
 ```
 
-- Supply the original prompt and size on the generation request. The first object must be compiled centered yxyx JSON. This prototype expects the same final prompt across a batch. Recompute the digest if Forge transforms the prompt. The digest binds the full UTF-8 string including trailing text.
+- Supply the original prompt and size on the generation request. The first object must be compiled centered yxyx JSON. Regional mode expects the same final prompt across a batch. Recompute the digest if Forge transforms the prompt. The digest binds the full UTF-8 string including trailing text.
 - Bind each active character slot exactly once. Use the existing fingerprint with matching background and mask settings. Indices are zero-based in the complete items array. Select one or more character or object boxes, or use the string `global` or `off`. Off suppresses the direct read at full influence. To remove a portrait from encoding and branch selection, set its picture weight to zero.
 - Use influence 1 and outside 0 for strict gating. Influence 0 reproduces the original read. Intermediate values mix in global attention. Outside sets the minimum gate before overlap normalization. Feather is an inward linear taper in output pixels, default 32. No taper at the canvas boundary.
-- Output metadata records the prototype version, target rectangles in slot order and influence/feather/outside. These are diagnostic fields, not a portable preset.
+- Output metadata records the regional schema version, target rectangles in slot order and influence/feather/outside. These are diagnostic fields, not a portable preset.
 
 ## Implementation
 
@@ -60,4 +60,4 @@ The reference cache keeps post-mask key counts in encoded order. Views with iden
 
 The gate acts on the character residual before the shared output projection and the adapter output delta. Style reads the entire image. Each reference is encoded in the usual way. Regional tensors live only for the current sampling request. A shared full-frame assignment uses the original joint attention path.
 
-Strict gating only isolates the direct reference contribution. Later layers can move visual information across boundaries. Strong captions can override a reversed assignment. Small boxes that miss every token center will fail. The API is provisional and expects explicit source dimensions matching the sampling canvas. Dynamic cropping, per-image batch mappings and saving assignments inside project files are outside this milestone.
+Strict gating only isolates the direct reference contribution. Later layers can move visual information across boundaries. Strong captions can override a reversed assignment. Small boxes that miss every token center will fail. The API is provisional and expects explicit source dimensions matching the sampling canvas. Dynamic cropping, per-image batch mappings and saving assignments inside project files are unsupported in v1.4.0.

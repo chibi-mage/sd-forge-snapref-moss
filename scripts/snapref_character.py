@@ -305,7 +305,7 @@ class Script(scripts.Script):
                             "to **Disable**. Try denoising 0.45 for subtle changes or 0.65 for a stronger redraw.")
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id=prefix + "enable")
-                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.3.0</span>')
+                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.4.0</span>')
             mode = gr.Radio(["Character", "Style", MIX, MULTI, ADV], value=initial, label="Mode", elem_id=prefix + "mode")
             mode.do_not_save_to_config = True
             hint = gr.Markdown(guidance(initial), elem_id=prefix + "guidance")

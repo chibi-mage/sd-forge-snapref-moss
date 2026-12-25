@@ -10,6 +10,12 @@ Use a portrait to keep a character recognizable, borrow the rendering style of a
 
 [Install](#install) · [Examples and prompts](docs/recipes.md) · [Controls](docs/controls.md) · [API](docs/api.md) · [Test results](docs/validation.md) · [Licenses](#licenses-and-credits)
 
+## New in v1.4.0
+
+- **Regional references** let you assign portraits to character or object boxes in a compiled JSON Builder prompt. [See the setup and limitations](docs/regional-prototype.md).
+- **Character + Style** can use one picture for both roles. Choose **Use one image for both roles** and adjust the two strengths independently.
+- The txt2img library saves both settings. PNG Info recovery requires matching pictures in your saved presets.
+
 ## Install
 
 Once **MOSS Image Base** works in Forge Neo with Qwen3.5 9B and Flux2 VAE, you need just one extra model file.
