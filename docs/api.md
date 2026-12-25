@@ -85,5 +85,10 @@ Append optional arguments after global strength on either endpoint. Positions ar
 | 37–40 | Primary mask and masks for views 2, 3 and 4 |
 | 41 | Extra character view mask in Character + Style |
 | 42–44 | Masks for people 2, 3 and 4 in Multiple Characters |
+| 45 | Optional [regional mapping](regional-prototype.md) or an empty string |
+| 46 | Character + Style source. Use an empty string for separate pictures, `image` for the primary character picture or `style` for the primary style picture |
+| 47 | Optional character mask for a shared `style` source |
+
+Sharing reads the selected picture and its weight for both roles. Character and Style strengths stay independent. A shared `image` source uses the primary mask in argument 37. Style always reads the full picture. When using regions, map the selected slot (`image` or `style`). Extra views stay role-specific. Earlier requests with no shared source keep separate pictures.
 
 Use base64 grayscale PNGs at the reference dimensions, with white marking the area to exclude. Use null placeholders for unused masks. Example suffix starting at position 34 is `[1, "FP8", "Manual", "<base64 mask>"]`. Keep the img2img request itself unmasked. Metadata lists retained keys in read order.

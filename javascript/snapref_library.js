@@ -52,6 +52,7 @@
         if (!preset) return;
         const text = document.createElement("span");
         text.textContent = preset.mode + " · " + preset.pictures.filter(Boolean).length + " saved";
+        if (preset.link) text.textContent+=" · Shared "+(preset.link==="image"?"character":"style")+" image";
         if (preset.regional) {
             const r=preset.regional;
             const targets=Object.values(r.bindings).map((v,i)=>
@@ -67,12 +68,14 @@
     function updateStrip() {
         const strip = find("strip");
         const sources = modeSlots().map(id => gradioApp().querySelector("#sr-"+id+" img")?.src || "");
-        const key = JSON.stringify(sources);
+        const shared = modeSlots()[1]==="style" && gradioApp().querySelector("#sr-link-source textarea")?.value;
+        const key = JSON.stringify([shared,sources]);
         if (strip.dataset.images === key) return;
         strip.dataset.images = key;
         strip.replaceChildren();
         if (!sources.some(Boolean)) return;
         sources.forEach((src,i) => {
+            if (shared && i===(shared==="image"?1:0)) return;
             const card = document.createElement("div");
             card.draggable = !!src;
             card.title = "Drag to swap with another slot";
@@ -94,7 +97,7 @@
             strip.append(card);
         });
         const caption = document.createElement("span");
-        caption.textContent = "Drag to swap";
+        caption.textContent = shared ? "Shared primary · Extras stay separate" : "Drag to swap";
         strip.append(caption);
     }
     function syncPNG() {
@@ -108,6 +111,7 @@
         find("restore").disabled = !!recipe.error;
         box.querySelector("span").textContent = recipe.error || "PNG Info · " + recipe.mode +
             " · " + recipe.hashes.filter(Boolean).length + (recipe.hashes.filter(Boolean).length === 1 ? " picture" : " pictures") +
+            (recipe.link ? " · One image for both roles" : "") +
             (recipe.regional ? " · Regional · "+recipe.regional.size.join(" × ") : "");
     }
     async function restorePNG() {

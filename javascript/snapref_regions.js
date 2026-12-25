@@ -103,7 +103,8 @@
             }).join("");
             const list=cards.map(({slot},n)=>{
                 const choice=assignments[slot], selected=Array.isArray(choice)?choice:[];
-                const name=mode()==="Multiple Characters" && slot==="image"?"Person 1":names[slots.indexOf(slot)];
+                const linked=mode()==="Character + Style" && slot===node("link-source")?.querySelector("textarea")?.value;
+                const name=linked?"Shared portrait":mode()==="Multiple Characters" && slot==="image"?"Person 1":names[slots.indexOf(slot)];
                 const options=[["","Choose a region"],["global","Global"],["off","Off"],...available.map(it=>[it.i,label(it)])];
                 const thumb=image(slot);
                 return `<div class="rg-person ${slot===active?"rg-active":""} ${!valid({slot})?"rg-missing":""}">
@@ -186,7 +187,7 @@
         }
         window.snaprefRegions[prefix]=receive;
 
-        const stamp = () => JSON.stringify([field("prompt")?.value,readSize(),mode(),
+        const stamp = () => JSON.stringify([field("prompt")?.value,readSize(),mode(),node("link-source")?.querySelector("textarea")?.value,
             ...slots.flatMap(s=>[image(s),image(s+"-mask"),node(s+"-weight")?.querySelector("input")?.value]),
             ...["strength","style-strength","shared-strength","scale","role-1","role-2","role-3","role-4","background"].map(s=>
                 node(s)?.querySelector("input:checked, input[type=number]")?.value)]);

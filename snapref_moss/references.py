@@ -19,7 +19,15 @@ class Card(NamedTuple):
     role: str
 
 
-def resolve(mode, images, strength, style_strength, shared_strength, options=()):
+def link_source(mode, value):
+    if value in (None, ""):
+        return ""
+    if mode != MIX or value not in ("image", "style"):
+        raise ValueError("Choose Character or Style as the shared reference.")
+    return value
+
+
+def resolve(mode, images, strength, style_strength, shared_strength, options=(), *, link=None):
     """Options append eleven weights, four roles and a separate-people flag, then global strength."""
     defaults = (1.,) * len(SLOTS) + DEFAULT_ROLES + (False,)
     args = (*options, *defaults[len(options):])
@@ -36,7 +44,9 @@ def resolve(mode, images, strength, style_strength, shared_strength, options=())
         style_strength = shared_strength
         separate = True
     elif mode == MIX:
-        layout = [(0, "Character"), (5, "Character"), (4, "Style"), (6, "Style")]
+        source = link_source(mode, options[28] if link is None and len(options) > 28 else link)
+        layout = ([(SLOTS.index(source), BOTH), (5, "Character"), (6, "Style")] if source else
+                  [(0, "Character"), (5, "Character"), (4, "Style"), (6, "Style")])
         separate = False
     elif mode in ("Character", "Style"):
         layout = [(i, mode) for i in range(4)]
@@ -64,11 +74,11 @@ def resolve(mode, images, strength, style_strength, shared_strength, options=())
             if images[0] is None or images[7] is None:
                 raise ValueError("Add portraits for Character 1 and Character 2.")
         if not selected:
-            if mode not in (ADV, MULTI) and weights[next(i for i, r in layout if r == name)]:
+            if mode not in (ADV, MULTI) and weights[next(i for i, r in layout if r in (name, BOTH))]:
                 raise ValueError(f"Add a {name.lower()} reference or set its strength to zero.")
             continue
         if mode != ADV:
-            first = next(i for i, role in layout if role == name)
+            first = next(i for i, role in layout if role in (name, BOTH))
             if weights[first] and images[first] is None:
                 raise ValueError(f"Add a {name.lower()} reference or set its strength to zero.")
         if name == "Character" and separate and len(selected) > 1:

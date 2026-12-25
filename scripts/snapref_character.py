@@ -10,7 +10,7 @@ from modules.paths_internal import models_path
 
 from snapref_moss.vendor import imaging
 from snapref_moss import presets, pnginfo, region_record, foreground as fg
-from snapref_moss.references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, resolve
+from snapref_moss.references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, link_source, resolve
 from snapref_moss.validation import adapter_problem, check_size
 
 FOLDER = Path(models_path) / "snapref_moss"
@@ -150,8 +150,9 @@ LIBRARY = """
 
 
 def install_library(execute, command, reply, mode, previous, layout, levels, images, weights,
-                    roles, separate, inputs, status, precision, background, mask_inputs):
-    controls = [*levels, *images, *weights, *roles, separate, precision, background, *mask_inputs]
+                    roles, separate, inputs, status, precision, background, mask_inputs, link_input):
+    mask_keys = (*fg.MASK_SLOTS, "style")
+    controls = [*levels, *images, *weights, *roles, separate, precision, background, *mask_inputs, link_input]
     outputs = [reply, mode, *layout, *(c for c in controls if c not in layout)]
 
     def apply_action(raw, current, state, *values):
@@ -164,12 +165,18 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
             pics, amounts = values[5:16], values[16:27]
             labels, split = values[27:31], values[31]
             adapter, bg = values[32:34]
-            masks = dict(zip(fg.MASK_SLOTS, values[34:]))
+            masks = dict(zip(mask_keys, values[34:]))
+            link = link_source(current, values[-1]) if current == MIX else ""
+            if action in ("add", "swap"):
+                data["link"] = link
+            if action == "clear":
+                link = ""
             if action in ("load", "validate"):
                 source = data["preset"]
                 if not isinstance(source, dict):
                     raise ValueError("Invalid preset.")
                 adapter, bg = fg.validate(source.get("adapter", "FP8"), source.get("background", "Keep"))
+                link = link_source(source["mode"], source.get("link"))
                 ids = presets.LAYOUTS[source["mode"]]
                 encoded = source.get("masks", [None]*len(ids))
                 if not isinstance(encoded, list) or len(encoded) != len(ids):
@@ -180,10 +187,18 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                 raw = data.get("regional") if action == "save" else source.get("regional")
                 if raw is not None:
                     return region_record.for_preset(raw, target, levels, refs, ws, rs, sep,
-                        {SLOTS[i]: h for i, h in zip(presets.LAYOUTS[target], hashes)})
+                        {SLOTS[i]: h for i, h in zip(presets.LAYOUTS[target], hashes)}, link)
 
             def attach(saved, target, refs, ws, rs, sep):
                 ids = presets.LAYOUTS[target]
+                if target == MIX:
+                    refs = list(refs)
+                    if link:
+                        unused = 4 if link == "image" else 0
+                        refs[unused] = None
+                        masks.pop(SLOTS[unused], None)
+                    if link != "style":
+                        masks.pop("style", None)
                 if target == "Style":
                     masks.clear()
                 saved.update(adapter=adapter, background=bg,
@@ -200,10 +215,10 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
             if action == "validate":
                 target, settings, refs, ws, rs, sep = presets.restore(
                     data["preset"], [None] * 11, [1.] * 11, DEFAULT_ROLES, False)
-                saved = presets.save(target, settings, refs, ws, rs, sep)
+                saved = presets.save(target, settings, refs, ws, rs, sep, link)
                 return attach(saved, target, refs, ws, rs, sep)
             if action == "save":
-                saved = presets.save(current, gains, pics, amounts, labels, split)
+                saved = presets.save(current, gains, pics, amounts, labels, split, link)
                 return attach(saved, current, pics, amounts, labels, split)
             result = {}
             record = None
@@ -233,6 +248,8 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                     masks.clear()
                 elif action == "swap":
                     a, b = (SLOTS[presets.LAYOUTS[current][i]] for i in data["pair"])
+                    if link and ("style" if link == "image" else "image") in (a, b):
+                        raise ValueError("Unlink the reference before swapping the separate picture.")
                     if (a not in fg.MASK_SLOTS or b not in fg.MASK_SLOTS) and (masks.get(a) or masks.get(b)):
                         raise ValueError("Clear the mask before swapping into a Style-only slot.")
                     masks[a], masks[b] = masks.get(b), masks.get(a)
@@ -242,7 +259,7 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                         if values[5+i] is None:
                             masks.pop(SLOTS[i], None)
                     try:
-                        presets.validate(current, gains, pics, amounts, labels, split)
+                        presets.validate(current, gains, pics, amounts, labels, split, link)
                     except ValueError as exc:
                         if "four active reads" in str(exc):
                             raise
@@ -255,8 +272,10 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                 if images[i] not in result:
                     result[images[i]] = pics[i]
                 result[weights[i]] = amounts[i]
+            if action in ("clear", "load"):
+                result[link_input] = link
             result[reply] = json.dumps({"message": message, "regional": record})
-            result.update({control: masks.get(key) for key, control in zip(fg.MASK_SLOTS, mask_inputs)})
+            result.update({control: masks.get(key) for key, control in zip(mask_keys, mask_inputs)})
             return result
         except (ValueError, KeyError, IndexError, TypeError, RecursionError, OSError) as exc:
             return {reply: json.dumps({"error": str(exc)[:150] if isinstance(exc, ValueError)
@@ -329,7 +348,7 @@ class Script(scripts.Script):
                                              elem_id=prefix + key[3:] + "-weight", elem_classes=["sr-weight"])
                 # Forge persists controls by label, which would link all picture weights.
                 weights[key[3:]].do_not_save_to_config = True
-                if key[3:] in fg.MASK_SLOTS:
+                if key[3:] in fg.MASK_SLOTS or key == "sr-style":
                     mask = gr.Image(label="Exclude white · keep black", type="pil", image_mode="RGB", format="png",
                                     sources=["upload", "clipboard"], height=135, min_width=150, visible=False,
                                     elem_id=prefix + key[3:] + "-mask")
@@ -337,7 +356,10 @@ class Script(scripts.Script):
                     ref.input(lambda: None, outputs=mask, queue=False)
                 return ref
 
-            with gr.Row():
+            link_input = gr.Textbox(value="", container=False, interactive=True, elem_id=prefix + "link-source")
+            link_input.do_not_save_to_config = True
+            gr.HTML('<div class="sr-link-bar"></div>', elem_id=prefix + "link")
+            with gr.Row(elem_id=prefix + "mix-row"):
                 with gr.Column(min_width=190, elem_id=prefix + "primary"):
                     image = slot(initial + " reference", "sr-image", index=0)
                     strength = gr.Slider(0, 2, value=1, step=.05, label="Strength", elem_id=prefix + "strength")
@@ -345,7 +367,7 @@ class Script(scripts.Script):
                     person2 = slot("Character 2", "sr-person2")
                     conversation = gr.Button("Conversation", elem_id=prefix + "conversation", size="sm")
                     gr.HTML('<div class="sr-help">Character 0.75 · Fidelity 1 · Optional style 0.85</div>')
-                with gr.Column(min_width=190, visible=False) as style_column:
+                with gr.Column(min_width=190, visible=False, elem_id=prefix + "style-column") as style_column:
                     with gr.Column(min_width=160, elem_id=prefix + "fixed-style") as fixed_style:
                         style_image = slot("Style reference", "sr-style")
                     with gr.Column(visible=False, elem_id=prefix + "advanced") as advanced_controls:
@@ -426,19 +448,21 @@ class Script(scripts.Script):
             weight_reset = reset_weights.click(lambda: (1.,) * 4, outputs=weight_inputs[:4], queue=False)
             mask_inputs = [masks[k] for k in fg.MASK_SLOTS]
 
-            def show_masks(bg, m, *labels):
+            def show_masks(bg, m, source, *labels):
                 return [gr.update(visible=bg == "Manual" and m != "Style" and
                                   not (m == ADV and i < 4 and labels[i] == "Style"))
-                        for i in range(len(mask_inputs))]
+                        for i in range(len(mask_inputs))] + [
+                            gr.update(visible=bg == "Manual" and m == MIX and source == "style")]
 
-            for control in [mode, background, *roles]:
-                control.change(show_masks, [background, mode, *roles], mask_inputs, queue=False)
+            for control in [mode, background, link_input, *roles]:
+                control.change(show_masks, [background, mode, link_input, *roles], [*mask_inputs, masks["style"]], queue=False)
             options = [*weight_inputs, *roles, separate, scale, precision, background, *mask_inputs]
-            inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras, *multi_inputs, *options]
+            extended = [*options, regional_config, link_input, masks["style"]]
+            inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras, *multi_inputs, *extended]
             from snapref_moss.layout import snapshot
             inspection = inspect_button.click(snapshot, [inspect_request, mode, strength, style_strength,
                 shared_strength, image, *extras, style_image, char_extra, style_extra, *multi_inputs[:4],
-                *options], inspect_result, queue=False)
+                *extended], inspect_result, queue=False)
             inspection.then(None, [inspect_result], [], _js=
                 "(result) => { window.snaprefRegions?.['" + prefix + "']?.(result); return []; }")
             weight_reset.then(panel_status, inputs, status, queue=False)
@@ -446,11 +470,13 @@ class Script(scripts.Script):
                 install_library(execute, command, reply, mode, previous, layout,
                                 [*sliders, shared_strength, scale],
                                 [image, *extras, style_image, char_extra, style_extra, *multi_inputs[:4]],
-                                weight_inputs, roles, separate, inputs, status, precision, background, mask_inputs)
+                                weight_inputs, roles, separate, inputs, status, precision, background, [*mask_inputs, masks["style"]], link_input)
             for component in inputs:
+                if component is regional_config:
+                    continue
                 listener = component.input if component in weight_inputs + roles + [separate, scale] else component.change
                 listener(panel_status, inputs, status, queue=False)
-        return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs, *options, regional_config]
+        return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs, *extended]
 
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=None, fidelity=1.,
                                       view2=None, view3=None, view4=None, mode=None, style_image=None,
@@ -496,7 +522,8 @@ class Script(scripts.Script):
                 latents = []
                 for card in cards:
                     bg = "Keep" if name == "Style" else background
-                    key = (card.slot, bg)
+                    # Match the two-upload path, including both VAE calls, for fixed mix.
+                    key = (card.slot, bg, name if mode == MIX else None)
                     if key not in prepared:
                         mask = masks.get(card.slot) if mode != "Style" else None
                         rgb, keep = fg.prepare(card.image, bg, mask, FOLDER)
@@ -544,6 +571,8 @@ class Script(scripts.Script):
             active = {c.slot: c for _, _, cards in groups for c in cards}
             p.extra_generation_params["SnapRef cards"] = " + ".join(
                 f"{slot} {active[slot].role} {active[slot].weight:g}" for slot in SLOTS if slot in active)
+            if mode == MIX and len(options) > 28 and options[28]:
+                p.extra_generation_params["SnapRef shared source"] = options[28]
             if mode == ADV:
                 p.extra_generation_params["SnapRef separate"] = bool(len(options) >= 16 and options[15])
             if mode == MULTI:

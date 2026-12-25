@@ -48,9 +48,9 @@ def normalize(raw, portraits):
     return result
 
 
-def for_preset(raw, mode, levels, pics, weights, roles, split, hashes):
+def for_preset(raw, mode, levels, pics, weights, roles, split, hashes, link=""):
     c, _, s, shared, scale = levels
-    groups = resolve(mode, pics, c, s, shared, [*weights, *roles, split, scale])
+    groups = resolve(mode, pics, c, s, shared, [*weights, *roles, split, scale], link=link)
     return normalize(raw, {card.slot: hashes[card.slot] for role, _, cards in groups
                            if role != "Style" for card in cards})
 

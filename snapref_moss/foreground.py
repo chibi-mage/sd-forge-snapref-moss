@@ -22,7 +22,10 @@ def settings(options):
     precision = options[17] if len(options) > 17 else "FP8"
     bg = options[18] if len(options) > 18 else "Keep"
     validate(precision, bg)
-    return precision, bg, dict(zip(MASK_SLOTS, options[19:]))
+    masks = dict(zip(MASK_SLOTS, options[19:27]))
+    if len(options) > 29 and options[28] == "style":
+        masks["style"] = options[29]
+    return precision, bg, masks
 
 
 def check_masks(groups, background, masks):

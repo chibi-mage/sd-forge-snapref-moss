@@ -206,3 +206,27 @@
 .sr-region .rg-person select {appearance:auto;text-overflow:ellipsis}
 .sr-region input[type=checkbox] {appearance:auto!important;width:16px!important;height:16px!important;background:transparent!important}
 :is(#snapref-character,#snapref-restyle) .sr-region [data-person] img {image-rendering:auto!important;filter:none!important}
+
+/* A single source feeds both roles without replacing either upload. */
+:is(#snapref-character,#snapref-restyle) {
+  & :is(#sr-link-source,#sri-link-source), & [id$="-link"][hidden], & .sr-link-bar [hidden] {display:none!important}
+  & .sr-link-bar {display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--sr-card);padding:10px 12px;border:1px solid var(--sr-line);border-radius:12px}
+  & .sr-link-bar label {display:flex;gap:9px;align-items:center;cursor:pointer;font-size:14px;font-weight:600}
+  & .sr-link-bar input {appearance:auto!important;width:16px!important;height:16px!important;accent-color:var(--sr-accent)}
+  & .sr-link-note {font-size:12px;color:var(--sr-muted)}
+  & .sr-link-bar button {padding:6px 12px;border-radius:16px;background:var(--sr-wash);color:var(--sr-accent);font-size:13px;font-weight:600;cursor:pointer}
+  & .sr-link-bar button:is(:hover,:focus-visible) {outline:1px solid var(--sr-accent)}
+  &[data-link="image"] :is(#sr-fixed-style,#sri-fixed-style),
+  &[data-link="style"] :is(#sr-image,#sri-image,#sr-image-weight,#sri-image-weight,#sr-image-mask,#sri-image-mask) {display:none!important}
+  &:is([data-link=image],[data-link=style]) [id$="-mix-row"] {
+    display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
+    border:1px solid var(--sr-line);border-radius:14px;background:var(--sr-card);padding:12px;
+    & > [id$="-primary"], & > [id$="-style-column"] {display:contents!important}
+    & :is([id$="-primary"],[id$="-style-column"]) > .form {display:contents!important}
+    & :is([id$="-fixed-style"],#sr-image,#sri-image,#sr-image-weight,#sri-image-weight,#sr-image-mask,#sri-image-mask) {grid-column:1/-1;order:-1;min-width:0!important}
+    & [id$="-fixed-style"] {border:0;background:none;padding:0}
+  }
+}
+@container(max-width:480px) {
+  :is(#snapref-character,#snapref-restyle):is([data-link=image],[data-link=style]) [id$="-mix-row"] {grid-template-columns:minmax(0,1fr)}
+}

@@ -6,7 +6,7 @@ import json
 
 from PIL import Image, ImageOps
 
-from .references import ADV, MIX, MULTI, ROLES, SLOTS, resolve
+from .references import ADV, MIX, MULTI, ROLES, SLOTS, link_source, resolve
 from .validation import check_size
 
 VIEWS = (0, 1, 2, 3)
@@ -49,24 +49,30 @@ def number(value, maximum=2):
     return value
 
 
-def validate(mode, levels, images, weights, roles, separate):
+def validate(mode, levels, images, weights, roles, separate, link=""):
     c, _, s, shared, scale = levels
     if mode == MULTI and c == 0:
         return
-    resolve(mode, images, c, s, shared, [*weights, *roles, separate, scale])
+    resolve(mode, images, c, s, shared, [*weights, *roles, separate, scale], link=link)
 
 
-def save(mode, levels, images, weights, roles, separate):
+def save(mode, levels, images, weights, roles, separate, link=""):
     indices = LAYOUTS[mode]
     if not any(images[i] is not None for i in indices):
         raise ValueError("Add a picture before saving.")
-    validate(mode, levels, images, weights, roles, separate)
+    link = link_source(mode, link)
+    validate(mode, levels, images, weights, roles, separate, link)
+    if link:
+        images = list(images)
+        images[4 if link == "image" else 0] = None
     pictures = [pack(images[i]) for i in indices]
     if any(len(p or "") > 32 * 1024 * 1024 for p in pictures):
         raise ValueError("Resize large references before saving.")
     result = dict(format=FORMAT, mode=mode, levels=levels, pictures=pictures,
                   weights=[weights[i] for i in indices],
                   roles=roles if mode == ADV else [], separate=mode == ADV and separate)
+    if link:
+        result["link"] = link
     if len(json.dumps(result)) > LIMIT:
         raise ValueError("Preset exceeds 64 MiB. Resize the references.")
     return result
@@ -91,7 +97,10 @@ def restore(data, images, weights, roles, separate):
         images[i], weights[i] = unpack(value), number(w)
     if all(images[i] is None for i in indices):
         raise ValueError("The preset contains no pictures.")
-    validate(mode, levels, images, weights, roles, separate)
+    link = link_source(mode, data.get("link"))
+    if link and images[4 if link == "image" else 0] is not None:
+        raise ValueError("Unexpected second picture in a shared preset.")
+    validate(mode, levels, images, weights, roles, separate, link)
     return mode, levels, images, weights, roles, separate
 
 
@@ -108,7 +117,9 @@ def arrange(action, data, mode, images, weights, roles):
         if mode == ADV:
             roles[i], roles[j] = roles[j], roles[i]
     elif action == "add":
-        empty = [i for i in indices if images[i] is None]
+        link = link_source(mode, data.get("link"))
+        skip = (4 if link == "image" else 0) if link else None
+        empty = [i for i in indices if i != skip and images[i] is None]
         pics = data["pictures"]
         if not pics or len(pics) > len(empty):
             raise ValueError(f"Only {len(empty)} empty slots. Nothing was added.")

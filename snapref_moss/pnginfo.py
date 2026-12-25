@@ -5,7 +5,7 @@ import json
 import re
 
 from .presets import FORMAT, LAYOUTS, number
-from .references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, resolve
+from .references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, link_source, resolve
 from .validation import picture
 
 
@@ -52,7 +52,8 @@ def recipe(params):
     fidelity = number(float(params["SnapRef fidelity"]), 1)
     scale = number(float(params.get("SnapRef global strength", 1)))
     # Metadata lists fingerprints in attention order, all Character reads first.
-    groups = resolve(mode, slots, c, s, s, weights + labels + [split, scale])
+    link = link_source(mode, params.get("SnapRef shared source"))
+    groups = resolve(mode, slots, c, s, s, weights + labels + [split, scale], link=link)
     reads = [card for _, _, cards in groups for card in cards]
     if len(reads) != len(ids):
         raise ValueError
@@ -71,6 +72,9 @@ def recipe(params):
                 separate=split, weights=[weights[i] for i in indices],
                 hashes=[found.get(SLOTS[i]) for i in indices])
 
+    if link:
+        result["link"] = link
+        result["weights"][1 if link == "image" else 0] = 1.
     if "SnapRef regions" in params:
         from .region_record import decode
         result["regional"] = decode(params["SnapRef regions"], {
