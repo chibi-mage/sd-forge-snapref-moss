@@ -1,6 +1,20 @@
-# Regional character attention · milestone A
+# Regional character attention · milestones A and B
 
-Experimental local inference path. No editor, preset migration, or PNG restoration yet. Keep the production installation on v1.3.0 until the interface and stability work is complete.
+Local prototype. Regional assignments are session settings. Presets and PNG Info do not restore them yet.
+
+## Assign portraits in Forge
+
+1. In JSON Builder, draw or load the layout and choose **Send to Prompt**. No guide image is required. For a pasted compiled prompt, confirm the canvas dimensions because the compiled text omits the original size.
+2. Enable SnapRef, load character references and turn on **Regional references**. Use **Multiple Characters** for different people. Style remains global.
+3. Choose **Assign in character order** to follow the character entries in the prompt, regardless of left-to-right position. The shortcut skips objects and text. Select a portrait and click numbered boxes or their captions to add or remove regions. For example, give a separate hand object to the portrait that owns it. A portrait can also apply globally or be switched off.
+4. Check the portrait markers on the preview. Under **Influence & edges**, start with influence 1, outside 0 and a 32 px inward feather. Change geometry in Builder and resend. Use **Refresh from prompt** after manual edits.
+5. Review any highlighted portraits before generating. The panel tracks unambiguous library swaps and geometry edits. Replacing a portrait requires a new assignment. If the canvas size changes, restore it or resend the matching layout.
+
+txt2img and whole-image img2img maintain separate mappings. Inpaint hides the panel. The browser submits argument 45 with a `layout_sha256` digest covering the compiled JSON prefix so Forge can strip trailing extra-network tags. The API example below uses the original full-prompt digest.
+
+## Local verification
+
+Dark and light theme checks covered native Builder transfer, pasted text, manual object assignment, reversed assignments, redraws, portrait swaps, caption changes, separate tab state and Inpaint switching. A second pass with an optional project loader checked a guide-free layout, dimension changes and portrait replacement. An eight-step txt2img run placed the two characters on the expected sides, with some color bleed around the hands.
 
 ## Request
 
@@ -35,4 +49,4 @@ The reference cache keeps post-mask key counts in encoded order. Views with iden
 
 The gate acts on the character residual before the shared output projection and the adapter output delta. Style reads the entire image. Each reference is encoded in the usual way. Regional tensors live only for the current sampling request. A shared full-frame assignment uses the original joint attention path.
 
-Strict gating only isolates the direct reference contribution. Later layers can move visual information across boundaries. Strong captions can override a reversed assignment. Small boxes that miss every token center will fail. The API is provisional and expects explicit source dimensions matching the sampling canvas. Dynamic cropping, per-image batch mappings, UI editing, and project round trips are outside this milestone.
+Strict gating only isolates the direct reference contribution. Later layers can move visual information across boundaries. Strong captions can override a reversed assignment. Small boxes that miss every token center will fail. The API is provisional and expects explicit source dimensions matching the sampling canvas. Dynamic cropping, per-image batch mappings and saving assignments inside project files are outside this milestone.

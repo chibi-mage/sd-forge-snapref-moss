@@ -6,6 +6,7 @@ import json
 import torch
 
 from .vendor.attn import read_additive
+from .layout import parse
 
 
 def number(value, maximum):
@@ -21,6 +22,8 @@ def bind(raw, prompts, size, cards, fingerprints):
         if len(raw) > 16384:
             raise ValueError("Regional configuration too long.")
         raw = json.loads(raw)
+    if isinstance(raw, dict) and raw.get("pending"):
+        raise ValueError("Regional references need review. Check assignments and canvas size.")
     if not isinstance(raw, dict) or raw.get("version") != 1:
         raise ValueError("Expected regional configuration version 1.")
     if raw.get("enabled") is False:
@@ -30,16 +33,15 @@ def bind(raw, prompts, size, cards, fingerprints):
     if raw.get("size") != list(size) or not prompts or len(set(prompts)) != 1:
         raise ValueError("Regional canvas or batch prompts differ. Remap the portraits.")
     prompt = prompts[0]
-    if raw.get("prompt_sha256") != hashlib.sha256(prompt.encode()).hexdigest():
+    items, digest, _ = parse(prompt, size)
+    if "layout_sha256" in raw:
+        if raw["layout_sha256"] != digest:
+            raise ValueError("Regional layout changed. Refresh and remap the portraits.")
+    elif raw.get("prompt_sha256") != hashlib.sha256(prompt.encode()).hexdigest():
         raise ValueError("Regional prompt changed. Remap the portraits.")
-    layout, _ = json.JSONDecoder().raw_decode(prompt.lstrip().replace(r"\(", "(").replace(r"\)", ")"))
-    if not isinstance(layout, dict) or layout.get("bbox_coord_space") != "abs_centralized" or layout.get("bbox_format") != "yxyx":
-        raise ValueError("Expected a compiled MOSS layout.")
-    items = layout.get("items")
     mapping = raw.get("bindings")
     if not isinstance(items, list) or not isinstance(mapping, dict) or set(mapping) != {c.slot for c in cards}:
         raise ValueError("Map every active portrait exactly once.")
-    w, h = size
     targets = []
     for card, digest in zip(cards, fingerprints, strict=True):
         entry = mapping[card.slot]
@@ -56,14 +58,7 @@ def bind(raw, prompts, size, cards, fingerprints):
             item = items[i]
             if not isinstance(item, dict) or item.get("label") not in ("character", "object"):
                 raise ValueError("Only character and object boxes can be mapped.")
-            box = item.get("bbox")
-            if not isinstance(box, list) or len(box) != 4 or any(type(x) is not int for x in box):
-                raise ValueError("Invalid regional box.")
-            t, l, b, r = box
-            l, r, t, b = l+w//2, r+w//2, t+h//2, b+h//2
-            if not (0 <= l < r <= w and 0 <= t < b <= h):
-                raise ValueError("Regional box outside canvas.")
-            boxes.add((l, t, r, b))
+            boxes.add(tuple(item["box"]))
         targets.append(tuple(sorted(boxes)))
     if "off" in targets and raw.get("influence", 1) != 1:
         raise ValueError("Off requires full regional influence. Set portrait weight to zero instead.")

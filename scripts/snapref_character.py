@@ -279,6 +279,13 @@ class Script(scripts.Script):
             mode = gr.Radio(["Character", "Style", MIX, MULTI, ADV], value=initial, label="Mode", elem_id=prefix + "mode")
             mode.do_not_save_to_config = True
             hint = gr.Markdown(guidance(initial), elem_id=prefix + "guidance")
+            gr.HTML('<div class="sr-region"></div>', elem_id=prefix + "regions")
+            regional_config = gr.Textbox(value="", interactive=True, container=False, elem_id=prefix + "regional-config")
+            inspect_request = gr.Textbox(value="", interactive=True, container=False, elem_id=prefix + "regional-query")
+            inspect_result = gr.Textbox(visible=False, value="")
+            inspect_button = gr.Button("Read regional inputs", elem_id=prefix + "regional-read")
+            for control in (regional_config, inspect_request, inspect_result):
+                control.do_not_save_to_config = True
             if not is_img2img:
                 with gr.Accordion("Reference library", open=False, elem_id=prefix + "library"):
                     gr.HTML(LIBRARY, elem_id=prefix + "tools")
@@ -417,6 +424,12 @@ class Script(scripts.Script):
                 control.change(show_masks, [background, mode, *roles], mask_inputs, queue=False)
             options = [*weight_inputs, *roles, separate, scale, precision, background, *mask_inputs]
             inputs = [enabled, image, strength, mode, style_image, style_strength, char_extra, style_extra, *extras, *multi_inputs, *options]
+            from snapref_moss.layout import snapshot
+            inspection = inspect_button.click(snapshot, [inspect_request, mode, strength, style_strength,
+                shared_strength, image, *extras, style_image, char_extra, style_extra, *multi_inputs[:4],
+                *options], inspect_result, queue=False)
+            inspection.then(None, [inspect_result], [], _js=
+                "(result) => { window.snaprefRegions?.['" + prefix + "']?.(result); return []; }")
             weight_reset.then(panel_status, inputs, status, queue=False)
             if not is_img2img:
                 install_library(execute, command, reply, mode, previous, layout,
@@ -426,8 +439,6 @@ class Script(scripts.Script):
             for component in inputs:
                 listener = component.input if component in weight_inputs + roles + [separate, scale] else component.change
                 listener(panel_status, inputs, status, queue=False)
-            regional_config = gr.Textbox(value="", visible=False, label="Regional references API")
-            regional_config.do_not_save_to_config = True
         return [enabled, image, strength, fidelity, *extras, mode, style_image, style_strength, char_extra, style_extra, *multi_inputs, *options, regional_config]
 
     def process_before_every_sampling(self, p, enabled=False, image=None, strength=None, fidelity=1.,
