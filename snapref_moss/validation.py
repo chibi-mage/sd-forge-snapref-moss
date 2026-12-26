@@ -8,6 +8,7 @@ import io
 from PIL import Image, ImageOps
 from safetensors import safe_open, SafetensorError
 
+from . import ref_fast
 from .vendor import adapter, imaging
 
 
@@ -15,6 +16,8 @@ from .vendor import adapter, imaging
 def _check_header(path, stamp):
     # Cache only a successful check. Recheck after a replacement or new download.
     with safe_open(str(path), framework="pt") as weights:
+        if path.name == ref_fast.FILE:
+            return ref_fast.check(weights)
         adapter.check_meta(adapter.read_meta(path))
         if "lam" not in weights.keys():
             raise ValueError("Missing adapter weights")
@@ -29,6 +32,8 @@ def adapter_problem(path):
     except PermissionError:
         return f"Cannot read {path}. Check file permissions and try again."
     except (OSError, SafetensorError, ValueError, TypeError, AttributeError, OverflowError):
+        if path.name == ref_fast.FILE:
+            return f"Replace {path} with the complete Ref Fast v2 EP11 adapter."
         return (f"Invalid or incomplete adapter. Replace {path} with the full SnapRef MOSS v4 "
                 "download and verify its SHA-256 against docs/validation.md.")
     return None

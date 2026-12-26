@@ -8,7 +8,13 @@ Use a portrait to keep a character recognizable, borrow the rendering style of a
 
 **Same prompt, same seed.** Compare the pilot’s freckles, fringe and scarf across the row. Character follows the pilot portrait. Style takes its lighting and finish from the knight. The blend uses both.
 
-[Install](#install) · [Examples and prompts](docs/recipes.md) · [Controls](docs/controls.md) · [API](docs/api.md) · [Test results](docs/validation.md) · [Licenses](#licenses-and-credits)
+[Install](#install) · [ComfyUI vs Forge](#ref-fast-v2-comparison) · [Examples and prompts](docs/recipes.md) · [Controls](docs/controls.md) · [API](docs/api.md) · [Test results](docs/validation.md) · [Licenses](#licenses-and-credits)
+
+## New in v1.5.0 · Ref Fast v2
+
+For a portrait of one person, try **Reference adapter → Ref Fast v2 · Recommended** in **Character** mode. [Install the optional EP11 weights](docs/install.md#optional-files) first. Leave one active view and describe the pose and expression in the prompt. Start with strength and fidelity at 1.
+
+SnapRef v4 FP8 remains the initial default. Choose v4 for more views, separate style guidance, mixes, multiple people or regional assignments. Your explicit adapter selection is remembered per browser and panel. Presets and txt2img PNG Info restore the adapter along with the reference settings.
 
 ## New in v1.4.0
 
@@ -18,7 +24,7 @@ Use a portrait to keep a character recognizable, borrow the rendering style of a
 
 ## Install
 
-Once **MOSS Image Base** works in Forge Neo with Qwen3.5 9B and Flux2 VAE, you need just one extra model file.
+Once **MOSS Image Base** works in Forge Neo with Qwen3.5 9B and Flux2 VAE, download at least one reference adapter. Install both to switch between them.
 
 1. In **Extensions → Install from URL**, paste the link below and click **Install**. Leave the branch and directory blank.
 
@@ -26,10 +32,57 @@ Once **MOSS Image Base** works in Forge Neo with Qwen3.5 9B and Flux2 VAE, you n
    https://github.com/chibi-mage/sd-forge-snapref-moss.git
    ```
 
-2. Download [snapref_moss_v4_fp8.safetensors](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/05ca53f158e86d431da232d251ebda0e8f11b16b/snapref_moss_v4_fp8.safetensors) from [SnapRef on Hugging Face](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4). Create **`models/snapref_moss/`** and put the file inside. Using `--model-ref`? Use `<model-ref>/snapref_moss/` instead.
-3. Click **Extensions → Installed → Apply and restart UI**. Open **txt2img → SnapRef MOSS**, check **Enable** and drop in a portrait.
+2. Create **`models/snapref_moss/`** (or **`<model-ref>/snapref_moss/`** with `--model-ref`). Save your chosen files there with their original names.
+
+   - [SnapRef v4 FP8](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/05ca53f158e86d431da232d251ebda0e8f11b16b/snapref_moss_v4_fp8.safetensors) — default for all five modes, multiple views and regions.
+   - [Ref Fast v2 EP11 · 430 MB](https://huggingface.co/dawn6666/ComfyUI-MOSS-Ref-Fast/resolve/be25ed41fd3c617076ed3c50d17200984de4889c/lora/moss_ref_fast_v2_r64_ep11_best_step044810_loss43050.safetensors) — recommended for one portrait in Character mode.
+
+3. Click **Extensions → Installed → Apply and restart UI**. Open **txt2img → SnapRef MOSS**, check **Enable**, choose the adapter you downloaded and drop in a portrait.
 
 [Folder layout, checksum and troubleshooting](docs/install.md)
+
+## Ref Fast v2 comparison
+
+Each pair uses the same portrait, prompt, seed and sampling settings in ComfyUI and Forge Neo. **The images can differ even with the same seed.** Which rendering you prefer is a matter of taste. In D1, look at the ink fill in the pilot’s hair. In D3, compare the edges of the jacket and how much detail survives in the medals.
+
+### Manga ink
+
+| ComfyUI | Forge Neo |
+| :---: | :---: |
+| **D1 · [pilot portrait](docs/examples/pilot.png)** | Seed `8708005` |
+| ![Pilot with a dark ink bob and a shaded scarf](docs/examples/ref-fast/d1-comfy.png) | ![Pilot with white hair outlined in ink and a shaded scarf](docs/examples/ref-fast/d1-forge.png) |
+| **D2 · [knight portrait](docs/examples/knight.png)** | Seed `8708056` |
+| ![Elf knight in crosshatched armor against tree branches](docs/examples/ref-fast/d2-comfy.png) | ![Elf knight with a sideways glance and finely hatched armor](docs/examples/ref-fast/d2-forge.png) |
+
+### Watercolor
+
+| ComfyUI | Forge Neo |
+| :---: | :---: |
+| **D3 · [pilot portrait](docs/examples/pilot.png)** | Seed `8708736` |
+| ![Pilot in watercolor with a distinct lapel and medals](docs/examples/ref-fast/d3-comfy.png) | ![Pilot in watercolor with loose washes around the shoulders](docs/examples/ref-fast/d3-forge.png) |
+| **D4 · [knight portrait](docs/examples/knight.png)** | Seed `8708787` |
+| ![Blonde knight with closed eyes against pale foliage](docs/examples/ref-fast/d4-comfy.png) | ![Blonde knight with closed eyes and deeper green washes](docs/examples/ref-fast/d4-forge.png) |
+
+<details>
+<summary>Prompts and generation settings</summary>
+
+Both workflows used MOSS Image Base INT8 ConvRot, Qwen3.5 9B INT8 ConvRot and Flux2 VAE. Choose **Character** with Ref Fast v2 EP11, one portrait, background kept, strength and fidelity 1. The style comes from the text prompt.
+
+Use txt2img at 704 × 960, batch size 1, Euler Simple, 20 steps, CFG 4, shift 5 and no extra LoRAs. In Forge, use CPU noise and disable skip-layer guidance and discard penultimate sigma.
+
+**Manga ink · D1 and D2**
+
+One adult woman, head fully in frame, upper body, same outfit as the reference. Monochrome manga ink drawing, black and white, crosshatched shadows and screentone. Three-quarter portrait, quiet smile, tree branches behind.
+
+**Watercolor · D3 and D4**
+
+One adult woman, head fully in frame, upper body, same outfit as the reference. Soft watercolor portrait, loose translucent washes on textured paper, pastel colors. Looking down, wistful. A garden in spring.
+
+**Negative prompt · all four**
+
+text, watermark, split screen, duplicate, bad hands, extra limbs, photo, green background, white background
+
+</details>
 
 ## Try the two references
 
@@ -37,7 +90,7 @@ Once **MOSS Image Base** works in Forge Neo with Qwen3.5 9B and Flux2 VAE, you n
 | :---: | :---: |
 | <img src="docs/examples/pilot.png" width="250" alt="Pilot with a teal bob, brass goggles and an orange scarf"> | <img src="docs/examples/knight.png" width="250" alt="Blonde elf knight with polished green shoulder armor"> |
 
-Start with **768 × 1024**, batch size **1**, Hires. fix off and Fidelity **1**. Describe the subject, outfit, camera angle and setting in the prompt. Keep the seed fixed while comparing modes.
+For the **SnapRef v4** examples below, start with **768 × 1024**, batch size **1**, Hires. fix off and Fidelity **1**. Describe the subject, outfit, camera angle and setting in the prompt. Keep the seed fixed while comparing modes.
 
 - **Character** — Drop the pilot into the primary slot. Start at strength **1**. Add up to three more views of the same person for costume or profile details. Try **More freedom** if the pose sticks too closely to the portrait.
 - **Style** — Replace the primary image with the knight and keep the pilot prompt. Start at **1**. Lower strength if the knight’s features carry over.
@@ -77,11 +130,11 @@ Use **Conversation** for facing profiles. It sets Character to **0.75** and opti
 
 FP8 and Keep are the defaults. See [optional files](docs/install.md#optional-files) for FP32 and local automatic background removal. Transparency and manual masks work without extra downloads.
 
-In **Adapter and character background**, choose **Transparency** for a PNG cutout, **Manual** for separate grayscale masks or **Remove** for automatic segmentation. White excludes and black keeps. [Mask guide](docs/controls.md#character-background)
+In **Character background**, choose **Transparency** for a PNG cutout, **Manual** for separate grayscale masks or **Remove** for automatic segmentation. White excludes and black keeps. [Mask guide](docs/controls.md#character-background)
 
 ## Whole-image img2img
 
-All five modes work with a source image. The source guides composition and leaves all four reference reads available. The preset library lives in txt2img.
+SnapRef v4 offers all five modes and up to four reference reads alongside the source. **Ref Fast v2** supports **Character** with one portrait. Use the standard img2img tab, set the native MOSS reference method to Disable and put the source image in Forge. [Choosing denoising for Ref Fast](docs/controls.md#ref-fast-v2-in-img2img). The preset library lives in txt2img.
 
 | Original | Denoising 0.45 | Denoising 0.75 |
 | :---: | :---: | :---: |

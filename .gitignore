@@ -52,3 +52,7 @@ logs/
 *_review.json
 Thumbs.db
 .DS_Store
+
+# Public comparison images with generation metadata removed
+!docs/examples/ref-fast/d[1-4]-comfy.png
+!docs/examples/ref-fast/d[1-4]-forge.png

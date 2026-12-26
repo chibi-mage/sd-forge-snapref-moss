@@ -9,6 +9,7 @@ import torch
 from backend.args import dynamic_args
 from backend.nn import moss_image as moss
 from backend.operations_mixed_precision import INPUT_ACT_EAGER
+from . import ref_fast
 from .vendor import adapter, imaging, runtime as rt
 
 log = logging.getLogger(__name__)
@@ -65,6 +66,11 @@ def encode(dm, latents, weights, device, dtype, strength, fidelity, mode, pictur
     # Equivalent to Forge's preprocess_refs with the adapter's read deltas
     # and time-embedding role. Keep all changes local to the reference pass.
     # v4 exports the Style factors at the root and the Character subset separately.
+    if weights.name == ref_fast.FILE:
+        def build(bank, role):
+            return encode_keys(dm, latents, device, dtype, bank, role, 0)[0]
+        return ref_fast.create(weights, device, dtype, strength * picture_weights[0], fidelity,
+                               latents[0][0].shape[-2], build)
     root = adapter.load(str(weights))
     if mode == "Style":
         if root.meta.get("arm") != "v4_style" or not (root.meta.get("branch") or {}).get("base_sha256"):
@@ -84,10 +90,22 @@ def encode(dm, latents, weights, device, dtype, strength, fidelity, mode, pictur
         bank, draw, role = ad.on(device, dtype)
     finally:
         ad.release()
-    enc = rt._Encode(bank, ForgeOps)
     step = ad.meta.get("ref_rope_step", 0)
     if step not in (0, 1):
         raise ValueError("Unsupported SnapRef reference position step.")
+    kv, sizes = encode_keys(dm, latents, device, dtype, bank, role, step)
+    cache = rt.RefCache(kv, sizes, ad.heads, [ad.dim // ad.heads // 4] * 4)
+    log.info("SnapRef encoded %d keys", cache.total)
+    bias = None
+    if len(set(picture_weights)) > 1:
+        bias = torch.cat([torch.full((n,), math.log(w), dtype=torch.float32)
+                          for n, w in zip(sizes, picture_weights)]).to(device)
+    gain = strength * max(picture_weights)
+    return rt._Run(ForgeOps, cache, draw, ad.lam.to(device) * gain, bias, 0, 1 - fidelity)
+
+
+def encode_keys(dm, latents, device, dtype, bank, role, step):
+    enc = rt._Encode(bank, ForgeOps)
     sizes = [len(indices) if indices is not None else z.shape[-2] * z.shape[-1]
              for z, indices in latents]
     # Encode each portrait independently. Write into one allocation so that
@@ -115,19 +133,15 @@ def encode(dm, latents, weights, device, dtype, strength, fidelity, mode, pictur
             if selected is not None:
                 part[:, i].copy_(dest.index_select(2, selected))
         start += sizes[j]
-    cache = rt.RefCache(kv, sizes, ad.heads, [ad.dim // ad.heads // 4] * 4)
-    log.info("SnapRef encoded %d keys", cache.total)
-    # Match SnapRef 4.1.0 with explicit roles. Bias each key, not each latent.
-    bias = None
-    if len(set(picture_weights)) > 1:
-        bias = torch.cat([torch.full((n,), math.log(w), dtype=torch.float32)
-                          for n, w in zip(sizes, picture_weights)]).to(device)
-    gain = strength * max(picture_weights)
-    return rt._Run(ForgeOps, cache, draw, ad.lam.to(device) * gain, bias, 0, 1 - fidelity)
+    return kv, sizes
 
 
 def read_block(layer, run, args, extra):
     opts = args["transformer_options"]
+    if isinstance(run, ref_fast.FastRun):
+        if args["ref"] is not None or args["ref_kv"] is not None:
+            raise RuntimeError("Disable MOSS reference conditioning before using Ref Fast.")
+        return run.block(layer, args, extra, ForgeOps)
     rows = run.rows(args["img"].shape[0], opts)
     if rows is None:
         return extra["original_block"](args)
@@ -179,7 +193,10 @@ class Session:
         if self.regional is not None:
             self.regional.prepare(args["input"].shape[-2:], run.cache.sizes, run.cache.kv.device, run.cache.kv.dtype)
             run.regional = self.regional
-        run.cache.rotate_to(c["c_crossattn"].shape[1])
+        if isinstance(run, ref_fast.FastRun):
+            run.position_keys(c["c_crossattn"].shape[1], args["input"].shape[-2])
+        else:
+            run.cache.rotate_to(c["c_crossattn"].shape[1])
         if run.style is not None:
             run.style.hw = run.hw
             run.style.cache.rotate_to(c["c_crossattn"].shape[1])

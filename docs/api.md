@@ -80,7 +80,7 @@ Append optional arguments after global strength on either endpoint. Positions ar
 
 | Position | Value |
 | --- | --- |
-| 35 | FP8 (default) or FP32 |
+| 35 | `FP8` (default), `FP32` or `Ref Fast v2` |
 | 36 | Keep (default), Transparency, Manual or Remove |
 | 37–40 | Primary mask and masks for views 2, 3 and 4 |
 | 41 | Extra character view mask in Character + Style |
@@ -90,5 +90,7 @@ Append optional arguments after global strength on either endpoint. Positions ar
 | 47 | Optional character mask for a shared `style` source |
 
 Sharing reads the selected picture and its weight for both roles. Character and Style strengths stay independent. A shared `image` source uses the primary mask in argument 37. Style always reads the full picture. When using regions, map the selected slot (`image` or `style`). Extra views stay role-specific. Earlier requests with no shared source keep separate pictures.
+
+For `Ref Fast v2`, set mode to `Character` and supply exactly one active portrait. Leave regional assignments off. Strength, global scale and the active picture weight multiply. Fidelity is binary for this adapter. At 1 only positive rows read the reference. Below 1 both branches read it at full strength. Reference conditioning runs for the entire schedule at a 0.5 MP reference limit. Keys are reused within a sampling request. Each new request rebuilds them. The optional Turbo LoRA is loaded separately by Forge.
 
 Use base64 grayscale PNGs at the reference dimensions, with white marking the area to exclude. Use null placeholders for unused masks. Example suffix starting at position 34 is `[1, "FP8", "Manual", "<base64 mask>"]`. Keep the img2img request itself unmasked. Metadata lists retained keys in read order.

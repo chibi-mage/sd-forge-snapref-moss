@@ -255,3 +255,30 @@ Isolated Forge Neo, MOSS Image Base INT8 ConvRot, Euler Simple, 28 steps, batch 
 - Five whole-image img2img renders at seed 197162. The four-argument Style call at denoising 0.45 stayed close to the previous Forge render (mean absolute RGB difference 1.76 on a 0–255 scale). Character, Character + Style and Advanced Mix used 0.65. Advanced Mix used FP32 and Remove, retaining 1,244 character keys and all 1,989 style keys. Multiple Characters used two portraits at 0.55 on a 1152 × 832 source.
 - Browser checks covered all five modes on both tabs in light and dark themes, manual mask visibility, adapter selection, saving and restoring masked txt2img presets and switching to Inpaint and back.
 - These trials cover a small set of inputs. The earlier endurance results apply to the earlier build. No extended FP32 memory test was performed.
+
+## Ref Fast v2 · v1.5.0
+
+Compared 29 matched-seed txt2img pairs against the ComfyUI EP11 node. The two applications used MOSS Image Base INT8 ConvRot, Qwen3.5 9B INT8 ConvRot, Flux2 VAE, one portrait at 0.5 MP, strength and fidelity 1, background kept, and 704 × 960 output. Forge Neo used CPU noise and no skip-layer guidance. Every pair was retained. Review batches were limited to five new images.
+
+| Recipe | Pairs | Median RGB MAE | Forge preferred | ComfyUI preferred | Tie |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Euler Simple, 20 steps, CFG 4, shift 5 | 24 | 14.73 | 8 | 6 | 10 |
+| LCM Simple, DMD2 v2 BF16 at 1, 8 steps, CFG 1, shift 4.4817 requested | 5 | 34.88 | 5 | 0 | 0 |
+
+These are reviewer preferences on a small set of repeated characters. The Turbo sample overlaps the standard prompts and seeds. Forge used its native LoRA loader and displayed shift 4.48. ComfyUI used bypass loading. The standard pairs agreed most closely on over-the-shoulder shots and uniforms. Expressions, ink fills and watercolor detail could differ substantially. The implementation targets visual similarity. Do not expect pixel identity or extrapolate these results to multiple references.
+
+The browser checks covered both themes, initial FP8 selection, all five mode messages, preference recovery after reload, preset save and load, and PNG Info recovery with a matching library image. Unsupported modes and a second active portrait produced explicit errors in the Forge API. A v4 control rendered after switching adapters. Ref Fast reserves an extra 2 GiB through the Forge patcher for sampling on the active request. Repeating the first seed after that change produced identical pixels on the test GPU. No cross-request reference cache is retained. Segmentation and extended stability with Ref Fast remain untested.
+
+### Ref Fast v2 whole-image img2img
+
+Twenty pairs, four scenes and seeds. Compared ComfyUI VAE Encode with Forge whole-image img2img at 768 × 1024. Both used the standard 20-step recipe above, with Forge fixed img2img steps enabled and native MOSS reference disabled. All cases kept the original background in the portrait. The comparison included one disabled control per scene, three denoising levels with the original prompt, then a second 0.85 pass naming the character traits and costume. Every group of four new images was inspected before continuing. No failures were removed.
+
+| Denoising | Prompt | Forge preferred | ComfyUI preferred | Tie |
+| --- | --- | ---: | ---: | ---: |
+| 0.65 disabled | Original | 0 | 1 | 3 |
+| 0.45 | Original | 0 | 0 | 4 |
+| 0.65 | Original | 0 | 1 | 3 |
+| 0.85 | Original | 3 | 1 | 0 |
+| 0.85 | Explicit | 2 | 0 | 2 |
+
+Low denoising preserved framing but missed character and costume swaps. Explicit prompts at 0.85 recovered pointed ears and white fabric more consistently. Higher denoising could shift framing or pose. Ties include shared failures. These preferences describe this set only. The img2img panel accepted a portrait in both light and dark themes, disabled itself on Inpaint and restored the active adapter on return to whole-image img2img.

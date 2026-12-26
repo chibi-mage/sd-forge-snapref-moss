@@ -9,7 +9,7 @@ from modules import scripts, shared
 from modules.paths_internal import models_path
 
 from snapref_moss.vendor import imaging
-from snapref_moss import presets, pnginfo, region_record, foreground as fg
+from snapref_moss import ref_fast, presets, pnginfo, region_record, foreground as fg
 from snapref_moss.references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, link_source, resolve
 from snapref_moss.validation import adapter_problem, check_size
 
@@ -20,6 +20,23 @@ FOLDER = Path(models_path) / "snapref_moss"
 BLEND = (.5, 1., .85)
 IDENTITY = (1., 1., .35)
 SINGLE = (1., 1., BLEND[2])
+
+
+def adapter_note(value, mode):
+    path = FOLDER / fg.FILES[value]
+    problem = adapter_problem(path)
+    if value == ref_fast.FAST:
+        note = ("One portrait in Character mode. Fidelity 1 guides only the positive prompt. "
+                "Any lower value guides both CFG branches. Use SnapRef v4 for multiple views or regions.")
+        if mode != "Character":
+            note = "**Switch to Character or select SnapRef v4 to use this mode.**"
+        link = ref_fast.URL
+    else:
+        note = "All modes and regional assignments."
+        link = "https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4"
+    if problem:
+        return f"{problem} [Download weights]({link})"
+    return f"**Ready · {value}** · {note}"
 
 
 def guidance(mode):
@@ -53,6 +70,8 @@ def panel_status(enabled, image, strength, mode="Character", style_image=None, s
         images = (image, view2, view3, view4, style_image, char_extra, style_extra,
                   person2, person3, person4, shared_image)
         groups = resolve(mode, images, strength, style_strength, shared_strength, options)
+        if precision == ref_fast.FAST:
+            ref_fast.compatible(mode, groups)
         fg.check_masks(groups, background, masks)
         for _, _, cards in groups:
             for card in cards:
@@ -183,13 +202,22 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
                     raise ValueError("Invalid mask count.")
                 masks.update({SLOTS[i]: presets.unpack(v) for i, v in zip(ids, encoded)})
 
+            def check_preset(target, levels, refs, ws, rs, sep):
+                if adapter == ref_fast.FAST:
+                    c, fidelity, s, shared_gain, scale = levels
+                    groups = resolve(target, refs, c, s, shared_gain, [*ws, *rs, sep, scale])
+                    ref_fast.compatible(target, groups)
+
             def mapping(target, levels, refs, ws, rs, sep, hashes):
                 raw = data.get("regional") if action == "save" else source.get("regional")
                 if raw is not None:
+                    if adapter == ref_fast.FAST:
+                        raise ValueError("Regional presets require SnapRef v4.")
                     return region_record.for_preset(raw, target, levels, refs, ws, rs, sep,
                         {SLOTS[i]: h for i, h in zip(presets.LAYOUTS[target], hashes)}, link)
 
             def attach(saved, target, refs, ws, rs, sep):
+                check_preset(target, saved["levels"], refs, ws, rs, sep)
                 ids = presets.LAYOUTS[target]
                 if target == MIX:
                     refs = list(refs)
@@ -225,6 +253,7 @@ def install_library(execute, command, reply, mode, previous, layout, levels, ima
             if action == "load":
                 target, gains, pics, amounts, labels, split = presets.restore(
                     data["preset"], pics, amounts, labels, split)
+                check_preset(target, gains, pics, amounts, labels, split)
                 result[precision], result[background] = adapter, bg
                 if data.get("png") or source.get("regional") is not None:
                     actual = [fg.fingerprint(pics[i], bg, masks.get(SLOTS[i])) if pics[i] is not None else None
@@ -305,8 +334,14 @@ class Script(scripts.Script):
                             "to **Disable**. Try denoising 0.45 for subtle changes or 0.65 for a stronger redraw.")
             with gr.Row():
                 enabled = gr.Checkbox(label="Enable", value=False, elem_id=prefix + "enable")
-                gr.HTML('<span class="sr-tag">MOSS Base · v4</span><span class="sr-version">v1.4.0</span>')
+                gr.HTML('<span class="sr-tag">MOSS Base</span><span class="sr-version">v1.5.0</span>')
+            precision = gr.Radio([("SnapRef v4 · FP8", "FP8"), ("SnapRef v4 · FP32", "FP32"),
+                                  ("Ref Fast v2 · Recommended", ref_fast.FAST)], value="FP8",
+                                 label="Reference adapter", elem_id=prefix + "precision")
+            adapter_info = gr.Markdown(adapter_note("FP8", initial), elem_id=prefix + "availability")
             mode = gr.Radio(["Character", "Style", MIX, MULTI, ADV], value=initial, label="Mode", elem_id=prefix + "mode")
+            for field in (precision, mode):
+                field.change(adapter_note, [precision, mode], adapter_info, queue=False)
             mode.do_not_save_to_config = True
             hint = gr.Markdown(guidance(initial), elem_id=prefix + "guidance")
             gr.HTML('<div class="sr-region"></div>', elem_id=prefix + "regions")
@@ -327,8 +362,7 @@ class Script(scripts.Script):
                     command.do_not_save_to_config = reply.do_not_save_to_config = True
                     execute = gr.Button("Apply reference action", elem_id=prefix + "execute")
             masks, weights, roles = {}, {}, []
-            with gr.Accordion("Adapter and character background", open=False, elem_id=prefix + "adapter"):
-                precision = gr.Radio(list(fg.FILES), value="FP8", label="Adapter", elem_id=prefix + "precision")
+            with gr.Accordion("Character background", open=False, elem_id=prefix + "adapter"):
                 background = gr.Radio(list(fg.BACKGROUNDS), value="Keep", label="Character background",
                                       elem_id=prefix + "background")
                 precision.do_not_save_to_config = background.do_not_save_to_config = True
@@ -511,6 +545,8 @@ class Script(scripts.Script):
             if not 0 <= fidelity <= 1:
                 raise ValueError("Strength must be 0–2 and fidelity 0–1.")
             precision, background, masks = fg.settings(options)
+            if precision == ref_fast.FAST:
+                ref_fast.compatible(mode, groups)
             weights = FOLDER / fg.FILES[precision]
             fg.check_masks(groups, background, masks)
             problem = adapter_problem(weights)
@@ -538,7 +574,9 @@ class Script(scripts.Script):
             banks = [z for _, group, _, _ in branches for z, _ in group]
             extra = sum(z.shape[-2] * z.shape[-1] for z in banks[1:])
             # Leave headroom for the full Style adapter and the second read.
-            reserve = 2 * 1024**3 if "Style" in roles else 0
+            # Ref Fast holds the target projections, reference KV and original
+            # rotary axes outside Forge's model manager. Allow for transient projections.
+            reserve = 2 * 1024**3 if "Style" in roles or precision == ref_fast.FAST else 0
             unet = objects.unet.clone()
             previous = unet.model_options.get("model_function_wrapper")
             if reserve or extra:
@@ -550,6 +588,8 @@ class Script(scripts.Script):
                 regions = regional.bind(options[27], p.prompts, (p.width, p.height), portraits,
                                         digests[:len(portraits)])
                 if regions is not None:
+                    if precision == ref_fast.FAST:
+                        raise ValueError("Regional assignments require SnapRef v4. Disable regions for Ref Fast.")
                     p.extra_generation_params["SnapRef regions"] = region_record.encode(regions.record)
                     p.extra_generation_params["SnapRef regional"] = "v1"
                     p.extra_generation_params["SnapRef mapping"] = str(regions.targets)
@@ -560,7 +600,7 @@ class Script(scripts.Script):
             unet.set_model_unet_function_wrapper(bind(dm, state, previous))
             objects.unet = unet
             p.extra_generation_params.update({
-                "SnapRef": f"{mode} v4 {precision}",
+                "SnapRef": f"{mode} {precision}" if precision == ref_fast.FAST else f"{mode} v4 {precision}",
                 "SnapRef fidelity": fidelity, "SnapRef reference": "+".join(digests),
                 "SnapRef grid": "+".join(grids), "SnapRef views": len(banks),
                 "SnapRef background": background.lower(),

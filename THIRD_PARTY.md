@@ -27,4 +27,8 @@ This repository ships no model weights, Forge distribution or ComfyUI installati
 
 ## Example artwork
 
-The [example gallery](docs/recipes.md) uses AI-generated illustrations from Chibi Mage’s tests. The pilot and knight are pre-existing Illustrious reference images. The img2img original was generated in ComfyUI with MOSS. All eight comparison outputs were generated in Forge Neo. The example files preserve the original pixels with embedded generation text removed. The integration’s software license grants no separate artwork license.
+The [example gallery](docs/recipes.md) uses AI-generated illustrations from Chibi Mage’s tests. The pilot and knight are pre-existing Illustrious reference images. The img2img original was generated in ComfyUI with MOSS. The eight SnapRef v4 gallery outputs were generated in Forge Neo. The [Ref Fast v2 comparison](README.md#ref-fast-v2-comparison) pairs four ComfyUI outputs with four Forge Neo outputs using the same pilot and knight portraits. The example files preserve the original pixels with embedded generation text removed. The integration’s software license grants no separate artwork license.
+
+## MOSS Ref Fast v2
+
+The optional [EP11 adapter](https://huggingface.co/dawn6666/ComfyUI-MOSS-Ref-Fast) and [ComfyUI reference implementation](https://github.com/dawn66668888/ComfyUI-MOSS-Ref-Fast) are by dawn6666 / dawn66668888. The Forge reader implements the asymmetric dual-stream format using this extension’s existing SnapRef utilities and Forge block hooks. Reference behavior was checked against revision `662d622`. No Ref Fast weights or ComfyUI node files are bundled.

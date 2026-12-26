@@ -95,7 +95,7 @@ Character masks filter the reference after encoding. A 16 × 16 block must avera
 
 ## Whole-image style transfer
 
-Choose any mode for whole-image img2img. Forge denoising controls how much the original changes. SnapRef strengths adjust the influence of references independently. The following example uses Style.
+Choose any SnapRef v4 mode for whole-image img2img. Ref Fast v2 uses Character mode only. Forge denoising controls how much the original changes. SnapRef strengths adjust the influence of references independently. The following example uses Style.
 
 
 The panel is available only on the standard **img2img** subtab. Switching to Sketch, Inpaint, Inpaint sketch, Inpaint upload or Batch hides the panel and turns off its guidance. Returning to img2img restores the previous Enable state, reference and sliders in the same browser session. API clients must still disable SnapRef for masked requests.
@@ -107,3 +107,17 @@ The panel is available only on the standard **img2img** subtab. Switching to Ske
 5. Hold seed and denoise fixed while tuning Style strength. Reduce it if features from the style example leak in. Disable SnapRef or set strength to zero to compare plain img2img. Reset style sliders leaves denoise unchanged.
 
 For a ComfyUI comparison, enable Forge’s **During img2img, do exactly the number of Steps the slider specifies**. Use the same seed, steps, sampler, schedule and denoise. Connect the VAE-encoded original to KSampler and the style example to SnapRef Advanced in Style mode. Use the same VAE in both paths.
+
+## Ref Fast v2 in img2img
+
+1. Load **MOSS Image Base**. Open the standard **img2img** tab and set **[Moss-Image] Reference Method** to **Disable**.
+2. Put the scene to redraw in Forge's source box. In **SnapRef MOSS**, enable **Ref Fast v2**, choose **Character** and add one portrait of the intended subject. Start with strength and fidelity at 1 and background set to Keep.
+3. Set **Denoising strength** in Forge. Describe the desired pose and expression. Name important hair, ears, accessories and clothing colors if they differ from the source.
+
+| Denoising | What to look for |
+| --- | --- |
+| 0.45 | Preserve an existing pose and face. Clothing and hair usually stay close to the source. |
+| 0.65 | Try this for an existing character. Check facial detail, expression and the silhouette of the original. |
+| 0.85 | Try this for a character or outfit change. Check framing, background, expression and head angle for drift. |
+
+These are starting points from four scenes with 20 effective Euler Simple steps. Forge's fixed-step img2img setting affects the number of steps actually run. You can compare the adapter on and off at the same seed and denoising to isolate what it contributes. Keep the source and portrait separate. The extension hides and suspends guidance on masked tabs.

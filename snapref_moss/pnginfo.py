@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 
+from .ref_fast import FAST
 from .presets import FORMAT, LAYOUTS, number
 from .references import ADV, DEFAULT_ROLES, MIX, MULTI, ROLES, SLOTS, link_source, resolve
 from .validation import picture
@@ -25,8 +26,14 @@ def from_info(params):
 
 def recipe(params):
     mode, _, precision = params["SnapRef"].rpartition(" v4 ")
+    if params["SnapRef"] == "Character Ref Fast v2":
+        mode, precision = "Character", FAST
+    elif precision == FAST:
+        raise ValueError
     bg = params.get("SnapRef background", "keep").capitalize()
-    if precision not in ("FP8", "FP32") or bg not in ("Keep", "Transparency", "Remove", "Manual"):
+    if precision not in ("FP8", "FP32", FAST) or bg not in ("Keep", "Transparency", "Remove", "Manual"):
+        raise ValueError
+    if precision == FAST and ("SnapRef regions" in params or "+" in params["SnapRef reference"]):
         raise ValueError
     indices = LAYOUTS[mode]
     ids = params["SnapRef reference"].split("+")

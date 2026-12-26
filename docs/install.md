@@ -73,10 +73,11 @@ From a clean extension checkout run `git pull --ff-only`, restart Forge and refr
 
 ## Optional files
 
-Place optional weights alongside the default FP8 adapter. Select them in **Adapter and character background**. The extension never downloads weights or installs packages automatically.
+Place optional weights alongside the default FP8 adapter. Select weights under **Reference adapter** and segmentation under **Character background**. The extension never downloads weights or installs packages automatically.
 
 | Option | File | SHA-256 |
 | --- | --- | --- |
+| Ref Fast v2 EP11 | [moss_ref_fast_v2_r64_ep11_best_step044810_loss43050.safetensors](https://huggingface.co/dawn6666/ComfyUI-MOSS-Ref-Fast/blob/main/lora/moss_ref_fast_v2_r64_ep11_best_step044810_loss43050.safetensors) | `34e758b28cbdb4389b3ac50d31ff9f14f21133fd0193a3a9ba1c17b7acf1ef4c` |
 | FP32 · 2.91 GB | [snapref_moss_v4.safetensors](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/05ca53f158e86d431da232d251ebda0e8f11b16b/snapref_moss_v4.safetensors) | `0246b96a35a138c0a989f8f4b0cc79a142fad9ba62fe57accea93444f209f33c` |
 | Remove · 176 MB | [isnetis.onnx](https://huggingface.co/skytnt/anime-seg/resolve/main/isnetis.onnx) | `f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99` |
 

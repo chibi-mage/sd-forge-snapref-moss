@@ -7,14 +7,16 @@ from .references import SLOTS
 from .validation import decode, picture
 from .vendor import imaging
 
-FILES = {"FP8": "snapref_moss_v4_fp8.safetensors", "FP32": "snapref_moss_v4.safetensors"}
+from . import ref_fast
+
+FILES = {ref_fast.FAST: ref_fast.FILE, "FP8": "snapref_moss_v4_fp8.safetensors", "FP32": "snapref_moss_v4.safetensors"}
 BACKGROUNDS = ("Keep", "Transparency", "Manual", "Remove")
 MASK_SLOTS = tuple(SLOTS[i] for i in (0, 1, 2, 3, 5, 7, 8, 9))
 
 
 def validate(precision, bg):
     if precision not in tuple(FILES) or bg not in BACKGROUNDS:
-        raise ValueError("Choose FP8 or FP32 and a supported character background setting.")
+        raise ValueError("Choose SnapRef FP8, FP32 or Ref Fast v2 and a supported character background setting.")
     return precision, bg
 
 

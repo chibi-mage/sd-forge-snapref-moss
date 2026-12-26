@@ -66,7 +66,38 @@
         bleed.onfocus = bleed.onmouseenter = bleed.onclick = () => show(bleed);
         bleed.onblur = bleed.onmouseleave = close;
 
+        // Persist explicit choices per panel. A preset or PNG may override one
+        // request without silently replacing the user's preferred adapter.
+        const adapterKey = "snapref.adapter." + prefix;
+        const adapter = "#" + prefix + "precision input";
+        let restored = false;
+        panel.addEventListener("change", e => {
+            if (!e.target.matches(adapter)) return;
+            restored = true;
+            try { localStorage.setItem(adapterKey, e.target.value); } catch {}
+            close();
+            refresh();
+        });
+        function restoreAdapter() {
+            if (restored) return;
+            const radios = Array.from(panel.querySelectorAll(adapter));
+            if (!restored && radios.length === 3 && radios.some(r => r.checked)) {
+                restored = true;
+                try {
+                    const saved = localStorage.getItem(adapterKey);
+                    const match = radios.find(r => r.value === saved);
+                    if (match && !match.checked) match.click();
+                } catch {}
+            }
+        }
+        // Wait for Gradio to attach change handlers before restoring the radio.
+        if (typeof onAfterUiUpdate === "function") onAfterUiUpdate(restoreAdapter);
+        else setTimeout(restoreAdapter, 600);
+
         function refresh() {
+            const radios = Array.from(panel.querySelectorAll(adapter));
+            const fast = radios.some(r => r.checked && r.value === "Ref Fast v2");
+            panel.classList.toggle("sr-fast", fast);
             const mode = panel.querySelector("#" + prefix + "mode input:checked")?.value;
             const hint = panel.querySelector("#" + prefix + "guidance");
             if (!help[mode]) return;
@@ -97,6 +128,7 @@
                     label.after(button);
                 }
                 button.dataset.help = index === 4 ? "Multiplies every active role after picture weighting. Start at 1. Zero bypasses SnapRef. This setting carries across modes." : index > 4 ? weightHelp : help[mode][index] || "";
+                if (fast && index === 1) button.dataset.help = "Ref Fast v2 uses two settings. At 1 only the positive prompt reads the portrait. Any lower value also guides the negative branch with the same strength.";
                 button.setAttribute("aria-label", "About " + label.textContent.trim());
             });
         }

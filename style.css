@@ -34,19 +34,19 @@
     content:"●  Enabled";margin-left:10px;color:var(--sr-accent);background:var(--sr-wash);border:none;
   }
   & :is(#sr-enable,#sri-enable) input {accent-color:var(--sr-accent)}
-  & :is(#sr-mode,#sri-mode) > span, & :is(#sr-mode,#sri-mode) label input {position:absolute;clip-path:inset(50%);width:1px;height:1px}
-  & :is(#sr-mode,#sri-mode) .wrap:has(label) {gap:6px;flex-wrap:wrap}
-  & :is(#sr-mode,#sri-mode) label, & .gradio-button {
+  & :is(#sr-mode,#sri-mode) > span, & :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) label input {position:absolute;clip-path:inset(50%);width:1px;height:1px}
+  & :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) .wrap:has(label) {gap:6px;flex-wrap:wrap}
+  & :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) label, & .gradio-button {
     color:var(--body-text-color);border:1px solid var(--sr-line);background:var(--sr-well);
     border-radius:24px;box-shadow:none;font-size:13px;font-weight:600;padding:7px 13px;
     justify-content:center;min-width:0;line-height:18px;height:auto;
   }
-  & :is(#sr-mode,#sri-mode) label {flex:auto}
-  & :is(#sr-mode,#sri-mode) label span {margin:0;color:inherit}
-  & :is(#sr-mode,#sri-mode) label:has(input:checked), & .gradio-button:hover, & :is(#sr-mode,#sri-mode) label:hover {
+  & :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) label {flex:auto}
+  & :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) label span {margin:0;color:inherit}
+  & :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) label:has(input:checked), & .gradio-button:hover, & :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) label:hover {
     background:var(--sr-wash);color:var(--sr-accent);border-color:var(--sr-accent);
   }
-  & :is(#sr-mode,#sri-mode) label:has(input:focus-visible) {outline:2px solid var(--sr-accent);outline-offset:-4px}
+  & :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) label:has(input:focus-visible) {outline:2px solid var(--sr-accent);outline-offset:-4px}
   & :is(.sr-help,.gradio-markdown p) {color:var(--sr-muted);font-size:13px;line-height:1.5;margin:0}
   & :is(:is(#sr-primary,#sri-primary),.gradio-column:has(> :is(#sr-person2,#sri-person2),> :is(#sr-style,#sri-style)),:is(#sr-finish,#sri-finish),#sri-controls,.gradio-row:has(:is(#sr-presets,#sri-presets)),.gradio-accordion) {
     background:var(--sr-card);border:1px solid var(--sr-line);border-radius:14px;padding:12px;
@@ -85,14 +85,14 @@
   font:13px/1.5 system-ui; border-radius:8px; box-shadow:0 4px 16px #0004; pointer-events:none;
 }
 @container (max-width:550px) {
-  #snapref-character :is(#sr-mode,#sri-mode) label {flex:1 1 42%;padding-inline:4px}
+  #snapref-character :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) label {flex:1 1 42%;padding-inline:4px}
   #snapref-character .gradio-row:has(:is(#sr-presets,#sri-presets)) > * {min-width:100%!important}
 }
 
 #snapref-restyle.sr-inactive {display:none!important}
 
 #snapref-character {
-  & :is(#sr-mode,#sri-mode) label {padding-inline:9px}
+  & :is(#sr-mode,#sri-mode,#sr-precision,#sri-precision) label {padding-inline:9px}
   & .sr-extra, & .gradio-column:has(> :is(#sr-advanced,#sri-advanced)) {
     padding:12px; background:var(--sr-card); border:1px solid var(--sr-line); border-radius:12px;
   }
@@ -229,4 +229,11 @@
 }
 @container(max-width:480px) {
   :is(#snapref-character,#snapref-restyle):is([data-link=image],[data-link=style]) [id$="-mix-row"] {grid-template-columns:minmax(0,1fr)}
+}
+
+:is(#snapref-character,#snapref-restyle) {
+  & :is(#sr-availability,#sri-availability) {font-size:13px;color:var(--sr-muted);overflow-wrap:anywhere}
+  & :is(#sr-precision,#sri-precision) label {min-height:36px;white-space:normal;text-align:center}
+  &.sr-fast :is(#sr-mode,#sri-mode) label:not(:first-of-type) {color:var(--sr-muted)}
+  &.sr-fast :is(#sr-guidance,#sri-guidance) {display:none}
 }
